@@ -1,0 +1,36 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# package manager local state (kept inside the workspace because of sandboxing)
+.pnpm-store/
+.pnpm-cache/
+.pnpm-state/
+.npm-cache/
+*.tsbuildinfo
+
+# local data & uploads
+data/
+upload/
+resource/poetry/
+resource/gushiwen/
+resource/poetryCreator/
+
+# env
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# logs / coverage / os
+logs/
+*.log
+coverage/
+.DS_Store
+
+# local verification helpers
+.smoke/
+.mongo-data/
+.tmp-src/
