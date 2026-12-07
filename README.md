@@ -1,7 +1,7 @@
-# 诗芸 · yard-server
+# 诗芸 · Swing
 
-诗芸（Yard）App 的服务端。本项目是原 Koa + Babel JavaScript 服务
-（`yard-server`）基于 **Next.js 16（App Router）+ TypeScript + Mongoose** 的完整重写。
+诗芸 App 的服务端（项目名 `swing`）。本项目是原 Koa + Babel JavaScript 服务
+（原项目 `yard-server`）基于 **Next.js 16（App Router）+ TypeScript + Mongoose** 的完整重写。
 
 - 全部 62 个业务 API 迁移为 Next.js Route Handler，路径、请求/响应结构、字段名保持兼容；
 - 数据模型、业务逻辑、定时任务、Socket.IO 实时通知、爬虫与数据导入脚本全部用 TypeScript 重写；
@@ -59,7 +59,7 @@ pnpm db:*             # 数据导入脚本（见下）
 | 变量 | 说明 | 默认值 |
 | --- | --- | --- |
 | `PORT` / `HOST` | 自定义服务器监听地址 | `4080` / `0.0.0.0` |
-| `MONGODB_URI` | MongoDB 连接串 | `mongodb://localhost:27017/yard` |
+| `MONGODB_URI` | MongoDB 连接串（默认沿用旧库名 `yard`，可直接兼容旧数据） | `mongodb://localhost:27017/yard` |
 | `APP_KEY` / `APP_KEY_REQUIRED` | 客户端 appkey 及是否强制校验（旧服务实际未生效，默认关闭以兼容；启用后 `/api/health` 与 Apple AASA 仍公开） | 见 `.env.example` |
 | `REDIS_ENABLED` / `REDIS_URL` | 可选响应缓存 | `false` |
 | `COS_SECRET_ID` / `COS_SECRET_KEY` | 图片上传所需 COS 凭证 | 空（上传接口返回失败） |
@@ -173,11 +173,11 @@ pnpm build
 本地端到端冒烟测试（使用独立测试库，不影响业务库）：
 
 ```bash
-MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test pnpm exec tsx .smoke/seed.ts
+MONGODB_URI=mongodb://127.0.0.1:27017/swing_rewrite_test pnpm exec tsx .smoke/seed.ts
 NODE_ENV=production pnpm exec tsx server.ts          # 或 pnpm dev:realtime
-MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test \
+MONGODB_URI=mongodb://127.0.0.1:27017/swing_rewrite_test \
   SMOKE_BASE_URL=http://127.0.0.1:4080 pnpm exec tsx .smoke/smoke.ts
-MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test \
+MONGODB_URI=mongodb://127.0.0.1:27017/swing_rewrite_test \
   SMOKE_BASE_URL=http://127.0.0.1:4080 pnpm exec tsx .smoke/extended.ts
 ```
 

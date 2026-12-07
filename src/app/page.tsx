@@ -14,7 +14,7 @@ export default function HomePage() {
   return (
     <main className="container">
       <section className="card">
-        <h1 style={{ margin: 0, fontSize: 28 }}>诗芸 · Yard Server</h1>
+        <h1 style={{ margin: 0, fontSize: 28 }}>诗芸 · Swing Server</h1>
         <p className="muted" style={{ marginTop: 8 }}>
           Next.js + TypeScript 重写版本 · App Router API
         </p>

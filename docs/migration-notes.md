@@ -1,7 +1,7 @@
 # 迁移说明（Koa → Next.js + TypeScript）
 
 > 原项目：`yard-server`（Koa 2 + Babel + Mongoose 5 + Socket.IO 2 + node-schedule）
-> 新项目：本仓库（Next.js 16 App Router + TypeScript 5.9 + Mongoose 9 + Socket.IO 4）
+> 新项目：`swing`（本仓库，Next.js 16 App Router + TypeScript 5.9 + Mongoose 9 + Socket.IO 4）
 
 ## 1. 架构映射
 
@@ -111,10 +111,10 @@
 - `.smoke/` 下提供本地端到端验证脚本（独立测试库，不会触碰业务库）：
 
 ```bash
-MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test   pnpm exec tsx .smoke/seed.ts        # 重置测试数据
+MONGODB_URI=mongodb://127.0.0.1:27017/swing_rewrite_test   pnpm exec tsx .smoke/seed.ts        # 重置测试数据
 NODE_ENV=production pnpm exec tsx server.ts &
-SMOKE_BASE_URL=http://127.0.0.1:4080   MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test   pnpm exec tsx .smoke/smoke.ts       # 只读接口 + 错误处理 + Socket.IO 冒烟
-MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test   SMOKE_BASE_URL=http://127.0.0.1:4080   pnpm exec tsx .smoke/extended.ts    # 写路径：诗词互动/动态/聊天/关注/拾句/上传失败降级
+SMOKE_BASE_URL=http://127.0.0.1:4080   MONGODB_URI=mongodb://127.0.0.1:27017/swing_rewrite_test   pnpm exec tsx .smoke/smoke.ts       # 只读接口 + 错误处理 + Socket.IO 冒烟
+MONGODB_URI=mongodb://127.0.0.1:27017/swing_rewrite_test   SMOKE_BASE_URL=http://127.0.0.1:4080   pnpm exec tsx .smoke/extended.ts    # 写路径：诗词互动/动态/聊天/关注/拾句/上传失败降级
 ```
 
 冒烟覆盖：62 个路由中的读接口、写路径（点赞/评论/收藏/动态/聊天/关注/卡片/拾句/资料修改）、

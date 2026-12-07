@@ -57,7 +57,7 @@ async function main(): Promise<void> {
 
   server.listen(config.port, hostname, () => {
     console.info(
-      `> yard-server ready on http://${hostname}:${config.port} (dev=${dev}, socket.io=/s/notify)`
+      `> swing ready on http://${hostname}:${config.port} (dev=${dev}, socket.io=/s/notify)`
     )
   })
 

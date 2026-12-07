@@ -1,8 +1,8 @@
 {
-  "name": "yard-server",
+  "name": "swing",
   "version": "2.0.0",
   "private": true,
-  "description": "Yard (诗芸) API server — Next.js + TypeScript rewrite of the original Koa service",
+  "description": "Swing (诗芸) API server — Next.js + TypeScript rewrite of the original Koa service",
   "engines": {
     "node": ">=20.9.0"
   },

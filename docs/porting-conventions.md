@@ -1,4 +1,4 @@
-# Porting conventions — yard-server (Koa → Next.js + TypeScript)
+# Porting conventions — swing (Koa → Next.js + TypeScript)
 
 This document is the contract for every domain migration task. Read it fully
 before writing code.
@@ -6,7 +6,7 @@ before writing code.
 ## Goal
 
 Port the original Koa server (`/Users/wen/Documents/develop/yard-server`, read-only
-reference) to the Next.js App Router project in this workspace **without changing
+reference) to the `swing` Next.js App Router project in this workspace **without changing
 the public API contract**: same paths, same HTTP methods, same request payload
 shape, same response envelopes, same field names and types.
 

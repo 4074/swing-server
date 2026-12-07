@@ -3,7 +3,7 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: '诗芸 API',
-  description: 'Yard 诗芸服务端 — Next.js + TypeScript 重写版本',
+  description: 'Swing 诗芸服务端 — Next.js + TypeScript 重写版本',
 }
 
 export const viewport: Viewport = {
