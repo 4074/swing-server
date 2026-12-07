@@ -95,4 +95,6 @@ export async function post(
   }
 }
 
-export default { post }
+const api = { post }
+
+export default api

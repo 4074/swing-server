@@ -94,4 +94,6 @@ export async function sendWithParam(options: SmsSendOptions): Promise<SmsSendRes
   return JSON.parse(text) as SmsSendResult
 }
 
-export default { sendWithParam }
+const api = { sendWithParam }
+
+export default api

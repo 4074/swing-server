@@ -10,6 +10,8 @@
  * PORT defaults to 4080 (the original Koa server port); set PORT=3000 to match
  * Next.js defaults.
  */
+import './src/server/env'
+
 import { createServer } from 'node:http'
 import next from 'next'
 import { Server as SocketIOServer } from 'socket.io'

@@ -1,6 +1,9 @@
 import type { RouteTable } from '../types'
+import * as FakeController from '@/server/controllers/fake'
 
-// Ported in a dedicated migration task; filled with the original endpoints.
-const routes: RouteTable = {}
+/** Ported from `src/routers/fake.js`. */
+const routes: RouteTable = {
+  'fake/insertUser': { POST: FakeController.insertUser },
+}
 
 export default routes

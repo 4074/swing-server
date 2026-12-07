@@ -27,10 +27,8 @@ export interface ApiContext {
    * Merged top-level request params (`{ ...query, ...body }`), i.e. the legacy
    * `ctx.request.params`. Endpoint arguments live in `params.data`.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   params: Record<string, any>
   /** Convenience accessor for the legacy `params.data` payload. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data: any
   /** Present when `params.userid` resolves to an existing user. */
   user?: UserDefaultInfo

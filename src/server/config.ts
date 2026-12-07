@@ -1,9 +1,5 @@
 import os from 'node:os'
 import path from 'node:path'
-import { loadEnv } from './env'
-
-loadEnv()
-
 function envString(key: string, fallback = ''): string {
   const value = process.env[key]
   return value === undefined || value === '' ? fallback : value
@@ -84,8 +80,8 @@ export const config = {
   showapi: {
     /** Endpoint + credentials of the "藏头诗" generator used by discover/create_poetry. */
     url: envString('SHOWAPI_URL', 'http://route.showapi.com/950-1'),
-    appId: envString('SHOWAPI_APP_ID', '61608'),
-    secret: envString('SHOWAPI_SECRET', '44ed59f54a134a1b8d80006024d20f86'),
+    appId: envString('SHOWAPI_APP_ID'),
+    secret: envString('SHOWAPI_SECRET'),
   },
 
   paths: {

@@ -66,7 +66,7 @@
 1. **appkey 校验**
    原 `src/route.js` 在比较前先把 `params.appkey` 覆盖为配置值，导致校验永远通过
    （形同虚设）。重写后默认仍保持“不强制”的兼容行为，但可通过
-   `APP_KEY_REQUIRED=true` 真正启用校验；Apple AASA 接口始终豁免。
+   `APP_KEY_REQUIRED=true` 真正启用校验；Apple AASA 接口与 `/api/health` 始终豁免。
 2. **`/page/about` 的版本号**
    原实现用 `Date.getDay()`（星期几）拼“下次可修改时间”，重写为 `getDate()`（日期）。
 3. **实时功能与定时任务的启动方式**
@@ -95,7 +95,32 @@
 10. **`fake/insertUser`、`discover/create_poetry` 等外部依赖**
     分别依赖测试数据与 ShowAPI 服务；未配置时按原逻辑返回失败/错误信息。
 
-## 5. 从旧库切换的步骤
+11. **`GET /api/poetry` 支持 query 参数**
+    原客户端在 GET 请求里也把参数放在 `data` 对象中提交；重写后的统一入口会把 GET 的 query
+    合并为参数，因此 `/api/poetry?author=李白` 现在可以直接使用（`data` 仍优先）。
+12. **`/page/agreement` 浏览器标题**
+    原 HTML `<title>` 为「诗芸用户协议」，页面正文仍按协议内容使用「诗芸服务使用协议」
+    （隐私政策中也引用该名称）；重写后 metadata title 保持原样、页面 H1 为「诗芸服务使用协议」。
+13. **ShowAPI 凭证**
+    原 `config.js` 内硬编码的 APP_ID/SECRET 已移除，改为环境变量
+    `SHOWAPI_APP_ID` / `SHOWAPI_SECRET`，未配置时 `discover/create_poetry` 按原逻辑返回失败。
+
+## 5. 验证方式
+
+- `pnpm typecheck` / `pnpm lint` / `pnpm test` / `pnpm build` 全部通过；
+- `.smoke/` 下提供本地端到端验证脚本（独立测试库，不会触碰业务库）：
+
+```bash
+MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test   pnpm exec tsx .smoke/seed.ts        # 重置测试数据
+NODE_ENV=production pnpm exec tsx server.ts &
+SMOKE_BASE_URL=http://127.0.0.1:4080   MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test   pnpm exec tsx .smoke/smoke.ts       # 只读接口 + 错误处理 + Socket.IO 冒烟
+MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test   SMOKE_BASE_URL=http://127.0.0.1:4080   pnpm exec tsx .smoke/extended.ts    # 写路径：诗词互动/动态/聊天/关注/拾句/上传失败降级
+```
+
+冒烟覆盖：62 个路由中的读接口、写路径（点赞/评论/收藏/动态/聊天/关注/卡片/拾句/资料修改）、
+参数校验 400、404/405、Cache-Control、appkey 兼容模式、Socket.IO 徽标推送、未配置 COS 时上传降级。
+
+## 6. 从旧库切换的步骤
 
 1. 备份旧 `yard` 数据库；
 2. 配置 `MONGODB_URI` 指向旧库（集合结构无需迁移，`counters` 直接复用）；
@@ -104,7 +129,7 @@
 5. 启动：`pnpm build && pnpm start:realtime`（或反向代理到 `pnpm start`，实时功能拆分部署）；
 6. 验证 `/api/health`、`POST /api/wiki/meta`、`POST /api/home/list` 等只读接口后再切流量。
 
-## 6. 已知限制
+## 7. 已知限制
 
 - Socket.IO 实时能力依赖单实例内存连接表（与原实现一致）；多实例部署需要接入
   Socket.IO Redis adapter（未实现）。

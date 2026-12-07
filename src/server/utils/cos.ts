@@ -52,4 +52,6 @@ export async function upload(
   })
 }
 
-export default { upload }
+const api = { upload }
+
+export default api

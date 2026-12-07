@@ -1,6 +1,11 @@
 import type { RouteTable } from '../types'
+import * as HomeController from '@/server/controllers/home'
 
-// Ported in a dedicated migration task; filled with the original endpoints.
-const routes: RouteTable = {}
+/** Ported from `src/routers/home.js`. */
+const routes: RouteTable = {
+  'home/list': { POST: HomeController.list },
+  'home/createKr': { POST: HomeController.createKr },
+  'home/createKrPre': { POST: HomeController.createKrPre },
+}
 
 export default routes

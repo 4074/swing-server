@@ -7,7 +7,7 @@ import { defineModel } from './define'
 /* -------------------------------------------------------------------------- */
 
 /** Cards are polymorphic (`kr`, `readRank`, `hotPost`, ...) — keep them loose. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 export type HomeCardData = Record<string, any>
 
 export interface HomeCard {

@@ -60,4 +60,6 @@ export function stop(): void {
   jobs = []
 }
 
-export default { start, stop }
+const scheduleService = { start, stop }
+
+export default scheduleService

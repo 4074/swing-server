@@ -1,6 +1,13 @@
 import type { RouteTable } from '../types'
+import * as DiscoverController from '@/server/controllers/discover'
+import * as PickupController from '@/server/controllers/pickup'
 
-// Ported in a dedicated migration task; filled with the original endpoints.
-const routes: RouteTable = {}
+/** Ported from `src/routers/discover.js` (pickup router mounted at `/pickup`). */
+const routes: RouteTable = {
+  'discover/create_poetry': { POST: DiscoverController.createPoetry },
+  'discover/pickup/match': { POST: PickupController.match },
+  'discover/pickup/list': { POST: PickupController.list },
+  'discover/pickup/pass': { POST: PickupController.pass },
+}
 
 export default routes

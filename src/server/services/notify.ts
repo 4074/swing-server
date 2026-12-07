@@ -227,8 +227,16 @@ export async function findUserNotify(
 }
 
 export async function readUserNotify(uid: number, ids: number[]) {
-  return UserNotify.updateMany(
+  const result = await UserNotify.updateMany(
     { uid, id: { $in: ids } },
     { $set: { isRead: true, updateAt: new Date() } }
   ).exec()
+
+  // Keep the legacy `{ n, nModified, ok }` write-result shape returned by the
+  // original Mongoose version (the handler serialises it as-is).
+  return {
+    n: result.matchedCount,
+    nModified: result.modifiedCount,
+    ok: result.acknowledged ? 1 : 0,
+  }
 }

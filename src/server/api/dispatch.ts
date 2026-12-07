@@ -23,6 +23,9 @@ const APPLE_APP_SITE_ASSOCIATION = {
 /** Routes that must not require a database connection. */
 const NO_DB_ROUTES = new Set(['health'])
 
+/** Public routes that never require the legacy appkey guard. */
+const NO_APPKEY_ROUTES = new Set(['health'])
+
 const SENSITIVE_KEY = /password|passwd|pwd|token|secret|code/i
 
 function sanitizeForLog(value: unknown, depth = 0): unknown {
@@ -151,7 +154,9 @@ export async function dispatchApi(request: Request, segments: string[]): Promise
       await resolveUser(ctx)
     }
 
-    assertAppKey(ctx)
+    if (!NO_APPKEY_ROUTES.has(routePath)) {
+      assertAppKey(ctx)
+    }
 
     const payload = await handler(ctx)
     if (payload === undefined) return notFound()

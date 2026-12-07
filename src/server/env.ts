@@ -1,12 +1,9 @@
-import fs from 'node:fs'
-import path from 'node:path'
-
 /**
  * Load environment variables for standalone scripts.
  *
  * Next.js loads `.env*` files itself for the app runtime. Scripts executed
  * through `tsx` (crawlers, database importers, scheduler, socket server) do
- * not go through that pipeline, so they call this helper first.
+ * not go through that pipeline, so importing this module first loads them.
  *
  * Node.js >= 20.12 ships `process.loadEnvFile`, which never overrides values
  * that are already present in `process.env`.
@@ -14,16 +11,15 @@ import path from 'node:path'
 export function loadEnv(): void {
   if (typeof process.loadEnvFile !== 'function') return
 
-  const files = ['.env.local', '.env']
-  for (const file of files) {
-    // `turbopackIgnore` keeps Next.js from tracing the whole project because of
-    // this runtime-only, script-facing env loader.
-    const fullPath = path.join(process.cwd(), /* turbopackIgnore: true */ file)
-    if (!fs.existsSync(fullPath)) continue
+  // Relative paths are resolved against process.cwd(); missing files throw,
+  // which is expected and ignored.
+  for (const file of ['.env.local', '.env']) {
     try {
-      process.loadEnvFile(fullPath)
+      process.loadEnvFile(file)
     } catch {
-      // Ignore malformed env files; explicit `env` variables still work.
+      // Ignore missing/malformed env files; explicit env vars still work.
     }
   }
 }
+
+loadEnv()

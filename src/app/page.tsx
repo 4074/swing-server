@@ -1,3 +1,5 @@
+import Link from 'next/link'
+
 const endpoints = [
   ['POST', '/api/auth/signin', '邮箱密码登录'],
   ['POST', '/api/home/list', '首页卡片流'],
@@ -38,13 +40,13 @@ export default function HomePage() {
         <h2 style={{ marginTop: 0, fontSize: 18 }}>相关页面</h2>
         <ul style={{ margin: 0, paddingLeft: 20 }}>
           <li>
-            <a href="/page/about">关于诗芸</a>
+            <Link href="/page/about">关于诗芸</Link>
           </li>
           <li>
-            <a href="/page/privacy">隐私政策</a>
+            <Link href="/page/privacy">隐私政策</Link>
           </li>
           <li>
-            <a href="/page/agreement">用户协议</a>
+            <Link href="/page/agreement">用户协议</Link>
           </li>
         </ul>
       </section>

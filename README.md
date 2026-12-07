@@ -60,7 +60,7 @@ pnpm db:*             # 数据导入脚本（见下）
 | --- | --- | --- |
 | `PORT` / `HOST` | 自定义服务器监听地址 | `4080` / `0.0.0.0` |
 | `MONGODB_URI` | MongoDB 连接串 | `mongodb://localhost:27017/yard` |
-| `APP_KEY` / `APP_KEY_REQUIRED` | 客户端 appkey 及是否强制校验（旧服务实际未生效，默认关闭以兼容） | 见 `.env.example` |
+| `APP_KEY` / `APP_KEY_REQUIRED` | 客户端 appkey 及是否强制校验（旧服务实际未生效，默认关闭以兼容；启用后 `/api/health` 与 Apple AASA 仍公开） | 见 `.env.example` |
 | `REDIS_ENABLED` / `REDIS_URL` | 可选响应缓存 | `false` |
 | `COS_SECRET_ID` / `COS_SECRET_KEY` | 图片上传所需 COS 凭证 | 空（上传接口返回失败） |
 | `QCLOUD_SMS_APP_ID` / `QCLOUD_SMS_APP_KEY` | 短信验证码凭证 | 空（`/api/auth/code` 报错） |
@@ -174,13 +174,18 @@ pnpm build
 
 ```bash
 MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test pnpm exec tsx .smoke/seed.ts
-MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test pnpm dev:realtime
-./.smoke/smoke.sh
+NODE_ENV=production pnpm exec tsx server.ts          # 或 pnpm dev:realtime
+MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test \
+  SMOKE_BASE_URL=http://127.0.0.1:4080 pnpm exec tsx .smoke/smoke.ts
+MONGODB_URI=mongodb://127.0.0.1:27017/yard_rewrite_test \
+  SMOKE_BASE_URL=http://127.0.0.1:4080 pnpm exec tsx .smoke/extended.ts
 ```
 
-（`.smoke/` 为本地验证辅助文件，不参与构建。）
+（`.smoke/` 为本地验证辅助文件，已加入 `.gitignore`，不参与构建/发布。）
 
 ## 迁移说明
 
 架构差异、数据库兼容策略、依赖库替换、已修复的上游 bug 和不兼容点，详见
-[`docs/migration-notes.md`](./docs/migration-notes.md)。
+[`docs/migration-notes.md`](./docs/migration-notes.md)；
+各领域的迁移约定（请求上下文、参数校验、模型与响应兼容规则）见
+[`docs/porting-conventions.md`](./docs/porting-conventions.md)。
