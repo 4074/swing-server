@@ -1,7 +1,8 @@
+import fs from 'node:fs/promises'
 import { config } from '../config'
 import { connectDB } from '../db'
 import { User } from '../models'
-import { createRequestLog } from '../utils/logger'
+import { createRequestLog, type RequestLogHandle } from '../utils/logger'
 import { parseRequest } from './request'
 import {
   ApiError,
@@ -11,16 +12,16 @@ import {
   textResponse,
 } from './response'
 import { routes } from './routes'
-import type { ApiContext } from './types'
+import type { ApiContext, ApiHandler, UploadedFile } from './types'
 import Utils from '../utils/utils'
 
 /** Apple app-site-association payload (served without touching the database). */
-const APPLE_APP_SITE_ASSOCIATION = {
+export const APPLE_APP_SITE_ASSOCIATION = {
   appID: 'A7SERSCQNW.name.4074.poetry',
   paths: ['/poetry/*'],
 }
 
-/** Routes that must not require a database connection. */
+/** Routes that must not require a database connection or write DB request logs. */
 const NO_DB_ROUTES = new Set(['health'])
 
 /** Public routes that never require the legacy appkey guard. */
@@ -63,8 +64,8 @@ async function resolveUser(ctx: ApiContext): Promise<void> {
  *
  * The original Koa router overwrote the incoming key before comparing it, so
  * the guard never fired. To stay compatible with existing clients the check is
- * opt-in (`APP_KEY_REQUIRED=true`); the Apple association endpoint is always
- * exempt so Apple can fetch it without credentials.
+ * opt-in (`APP_KEY_REQUIRED=true`); the Apple association endpoint and health
+ * check are always exempt.
  */
 function assertAppKey(ctx: ApiContext): void {
   if (!config.appkeyRequired) return
@@ -73,7 +74,7 @@ function assertAppKey(ctx: ApiContext): void {
   }
 }
 
-function errorResponse(error: unknown): Response {
+export function errorResponse(error: unknown): Response {
   if (error instanceof ApiError) {
     if (error.expose) {
       return textResponse(error.message || 'Error', error.status)
@@ -86,21 +87,22 @@ function errorResponse(error: unknown): Response {
   return textResponse('Internal Server Error', 500)
 }
 
-/**
- * Entry point for every `/api/**` request.
- *
- * Replaces Koa's middleware stack: parse request -> build context -> log ->
- * route -> load user -> guard -> handler -> JSON response.
- */
-export async function dispatchApi(request: Request, segments: string[]): Promise<Response> {
-  const routePath = segments.join('/')
-  const method = request.method.toUpperCase()
+async function cleanupUploadedFiles(files: UploadedFile[]): Promise<void> {
+  if (files.length === 0) return
+  await Promise.allSettled(files.map((file) => fs.unlink(file.path).catch(() => undefined)))
+}
 
-  // Apple app-site-association (available for any /api/apple/* path).
-  if (segments[0] === 'apple') {
-    if (method !== 'GET') return methodNotAllowed(['GET'])
-    return jsonResponse(APPLE_APP_SITE_ASSOCIATION)
-  }
+/**
+ * Execute a matched API route handler with request parsing, optional DB
+ * connection, user resolution, appkey guard, request logging and temp-file
+ * cleanup.
+ */
+export async function executeRoute(
+  request: Request,
+  routePath: string,
+  handler: ApiHandler
+): Promise<Response> {
+  const method = request.method.toUpperCase()
 
   let parsed
   try {
@@ -136,21 +138,16 @@ export async function dispatchApi(request: Request, segments: string[]): Promise
     ctx.version = ctx.params.version
   }
 
-  const logHandle = createRequestLog(url.pathname, {
-    ...(sanitizeForLog(ctx.params) as Record<string, unknown>),
-    ip: ctx.ip,
-    method,
-  })
+  let logHandle: RequestLogHandle | undefined
 
   try {
-    const route = routes[routePath]
-    if (!route) return notFound()
-
-    const handler = route[method as 'GET' | 'POST']
-    if (!handler) return methodNotAllowed()
-
     if (!NO_DB_ROUTES.has(routePath)) {
       await connectDB()
+      logHandle = createRequestLog(url.pathname, {
+        ...(sanitizeForLog(ctx.params) as Record<string, unknown>),
+        ip: ctx.ip,
+        method,
+      })
       await resolveUser(ctx)
     }
 
@@ -165,8 +162,32 @@ export async function dispatchApi(request: Request, segments: string[]): Promise
   } catch (error) {
     return errorResponse(error)
   } finally {
-    logHandle.finish()
+    logHandle?.finish()
+    await cleanupUploadedFiles(parsed.files)
   }
+}
+
+/**
+ * Direct programmatic dispatcher (kept for compatibility with tests and tools).
+ */
+export async function dispatchApi(request: Request, segments: string[]): Promise<Response> {
+  const routePath = segments.join('/')
+  const method = request.method.toUpperCase()
+
+  if (segments[0] === 'apple') {
+    if (method !== 'GET') return methodNotAllowed(['GET'])
+    return jsonResponse(APPLE_APP_SITE_ASSOCIATION)
+  }
+
+  const route = routes[routePath]
+  if (!route) return notFound()
+
+  const handler = route[method as 'GET' | 'POST']
+  if (!handler) {
+    return methodNotAllowed(Object.keys(route))
+  }
+
+  return executeRoute(request, routePath, handler)
 }
 
 /** Re-exported for tests. */

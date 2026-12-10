@@ -1,10 +1,7 @@
 /**
- * Load environment variables for standalone scripts.
+ * Load `.env.local` and `.env` into `process.env` at startup.
  *
- * Next.js loads `.env*` files itself for the app runtime. Scripts executed
- * through `tsx` (crawlers, database importers, scheduler, socket server) do
- * not go through that pipeline, so importing this module first loads them.
- *
+ * Imported first by `server.ts` and standalone scripts (`tsx scripts/...`).
  * Node.js >= 20.12 ships `process.loadEnvFile`, which never overrides values
  * that are already present in `process.env`.
  */

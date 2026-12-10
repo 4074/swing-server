@@ -30,13 +30,14 @@ function attachListeners(): void {
     console.error('[db] mongodb connection error:', error)
   })
   mongoose.connection.on('disconnected', () => {
+    config.database.connected = false
+    cache.conn = null
     console.warn('[db] mongodb disconnected')
   })
 }
 
 /**
- * Connect to MongoDB once per process (cached across Next.js dev hot reloads
- * through a `globalThis` singleton).
+ * Connect to MongoDB once per process (cached through a `globalThis` singleton).
  */
 export async function connectDB(): Promise<typeof mongoose> {
   if (cache.conn) return cache.conn

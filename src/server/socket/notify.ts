@@ -50,6 +50,14 @@ export function createSocketEmitter(io: Namespace): SocketEmitter {
         void sendBadgeToUser(data.uid)
       }
     })
+
+    socket.on('disconnect', () => {
+      for (const [uid, sid] of Object.entries(sockets)) {
+        if (sid === socket.id) {
+          delete sockets[Number(uid)]
+        }
+      }
+    })
   })
 
   return {

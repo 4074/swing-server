@@ -9,7 +9,7 @@
  *  - every 10 minutes: weibo crawler
  *  - every 11 minutes: fake likes/comments
  *
- * The custom Next.js server (`server.ts`) can also start the scheduler through
+ * The main server (`server.ts`) can also start the scheduler through
  * `SCHEDULE_ENABLED=true`, but production should run this separate process so
  * cron jobs are not tied to the web server lifecycle.
  *

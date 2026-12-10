@@ -3,11 +3,9 @@ import path from 'node:path'
 
 const cache = new Map<string, unknown>()
 
-/** Resolve a data path against the project root (cwd when Next.js runs). */
+/** Resolve a data path against the project root (`process.cwd()`). */
 export function resolveDataPath(relativePath: string): string {
-  return path.isAbsolute(relativePath)
-    ? relativePath
-    : path.join(process.cwd(), /* turbopackIgnore: true */ relativePath)
+  return path.isAbsolute(relativePath) ? relativePath : path.join(process.cwd(), relativePath)
 }
 
 /** Read and parse a JSON file once, caching the parsed value per process. */

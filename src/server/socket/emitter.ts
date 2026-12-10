@@ -1,10 +1,9 @@
 /**
  * Realtime bridge between HTTP handlers and the Socket.IO server.
  *
- * The API route handlers import only this module, so they can run under plain
- * `next dev` / `next start` (where no Socket.IO server exists) without pulling
- * `socket.io` into the Next.js bundle. When the custom server (`server.ts`)
- * starts, it registers a real emitter; otherwise every call is a no-op.
+ * API handlers import only this module so tests and non-realtime runs stay
+ * decoupled from `socket.io`. When `server.ts` starts with `SOCKET_ENABLED=true`,
+ * it registers a real emitter; otherwise every call is a no-op.
  */
 export interface SocketEmitter {
   sendBadge(uid: number): Promise<void> | void

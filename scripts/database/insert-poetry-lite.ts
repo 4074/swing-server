@@ -295,7 +295,7 @@ async function insertPoetry(): Promise<void> {
     )
   }
 
-  let data: any[] = []
+  const data: any[] = []
   const poetrys = await Poetry.find()
   const poetrysByKey: Record<string, boolean> = {}
 

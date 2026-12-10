@@ -1,3 +1,4 @@
+import './env'
 import os from 'node:os'
 import path from 'node:path'
 function envString(key: string, fallback = ''): string {

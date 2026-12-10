@@ -168,7 +168,7 @@ export default class Utils {
     } else if (source.indexOf('小时前') >= 0) {
       time -= parseInt(source.replace('小时前', '')) * 3600 * 1000
     } else if (source.indexOf('昨天') >= 0) {
-      let value = source.replace('昨天 ', '')
+      const value = source.replace('昨天 ', '')
       const parts = value.split(':')
       time -= (now.getHours() + (24 - parseInt(parts[0]))) * 3600 * 1000
       time -= (now.getMinutes() + (24 - parseInt(parts[1]))) * 60 * 1000

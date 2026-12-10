@@ -1,4 +1,4 @@
-# Porting conventions — swing (Koa → Next.js + TypeScript)
+# Porting conventions — swing-server (Koa → Hono + TypeScript)
 
 This document is the contract for every domain migration task. Read it fully
 before writing code.
@@ -6,13 +6,13 @@ before writing code.
 ## Goal
 
 Port the original Koa server (`/Users/wen/Documents/develop/yard-server`, read-only
-reference) to the `swing` Next.js App Router project in this workspace **without changing
+reference) to the `swing-server` Hono project in this workspace **without changing
 the public API contract**: same paths, same HTTP methods, same request payload
 shape, same response envelopes, same field names and types.
 
 ## Stack
 
-- Next.js 16 App Router, route handler `src/app/api/[...path]/route.ts`
+- Hono 4 + `@hono/node-server`, API sub-app `src/server/api/app.ts`
 - TypeScript 5.9 (strict), Node 24
 - Mongoose 9 (models are already ported and typed — do not rewrite them)
 - pnpm (local store in `.pnpm-store`; never change package manager config)
@@ -22,7 +22,7 @@ shape, same response envelopes, same field names and types.
 ```bash
 pnpm exec tsc --noEmit          # typecheck (whole repo)
 pnpm exec tsc --noEmit 2>&1 | grep -E 'src/server/(services|controllers|api/routes)/<your-domain>'
-pnpm dev                        # Next dev server (http://localhost:3000)
+pnpm dev                        # Hono dev server (http://localhost:4080)
 ```
 
 Do **not** run `pnpm build`, `pnpm install`, git commands, or edit

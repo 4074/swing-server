@@ -1,28 +1,28 @@
-# 迁移说明（Koa → Next.js + TypeScript）
+# 迁移说明（Koa → Hono + TypeScript）
 
 > 原项目：`yard-server`（Koa 2 + Babel + Mongoose 5 + Socket.IO 2 + node-schedule）
-> 新项目：`swing`（本仓库，Next.js 16 App Router + TypeScript 5.9 + Mongoose 9 + Socket.IO 4）
+> 新项目：`swing-server`（本仓库，Hono 4 + `@hono/node-server` + TypeScript 5.9 + Mongoose 9 + Socket.IO 4）
 
 ## 1. 架构映射
 
 | 原 Koa 结构 | 新结构 | 说明 |
 | --- | --- | --- |
-| `src/index.js`（app + 中间件栈 + http server） | `src/app/api/[...path]/route.ts` + `src/server/api/dispatch.ts` | 统一入口，替代 Koa 中间件链 |
-| `src/route.js` + `src/routers/*.js` | `src/server/api/routes/*.ts` + `routes/index.ts` | 每个领域一张路由表，`dispatch` 负责匹配 |
+| `src/index.js`（app + 中间件栈 + http server） | `server.ts` + `src/app.ts` + `src/server/api/app.ts` | Hono 应用 + `@hono/node-server` + Socket.IO |
+| `src/route.js` + `src/routers/*.js` | `src/server/api/routes/*.ts` + `src/server/api/app.ts` | 每个领域一张路由表，启动时原生注册到 Hono Router |
 | `src/controllers/*.js` | `src/server/controllers/*.ts` | 1:1 迁移，返回响应体而不是写 `ctx.body` |
 | `src/services/*.js` | `src/server/services/*.ts` | 1:1 迁移，保留导出的函数名与签名 |
 | `src/models/*.js` | `src/server/models/*.ts` | 集合名、字段、默认值、自增 id 保持一致 |
-| `src/middlewares/ParamsMiddleware.js` | `dispatch.ts` | 合并 query/body → `ctx.params`，按 `userid` 加载用户 |
-| `src/middlewares/LogMiddleware.js` | `src/server/api/dispatch.ts` + `utils/logger.ts` | 请求日志仍写入 `log` 集合（含 duration） |
+| `src/middlewares/ParamsMiddleware.js` | `src/server/api/dispatch.ts` | 合并 query/body → `ctx.params`，按 `userid` 加载用户 |
+| `src/middlewares/LogMiddleware.js` | `src/server/api/dispatch.ts` + `utils/logger.ts` | 请求日志仍写入 `log` 集合（含 duration，`/api/health` 豁免） |
 | `src/middlewares/ProperMiddleware.js`（prop-types） | `src/server/api/validation.ts` | `makeProp` + `types`，语义与原校验一致 |
 | `src/utils/*.js` | `src/server/utils/*.ts` | jsonit、md5、节气、简繁转换、Redis、COS 等 |
 | `src/socket/*` | `src/server/socket/*` | Socket.IO 4，命名空间 `/s/notify` 与事件名不变 |
 | `src/schedule.js` | `src/server/schedule/index.ts` + `scripts/scheduler.ts` | 任务时间表完全一致 |
-| `src/pages/index.js`（隐私/协议/关于 HTML） | `src/app/page/{privacy,agreement,about}/page.tsx` | 迁移为 React 页面，URL 不变 |
+| `src/pages/index.js`（隐私/协议/关于 HTML） | `src/pages/{HomePage,AboutPage,PrivacyPage,AgreementPage}.tsx` | 迁移为 Hono JSX 页面，URL 不变 |
 | `src/tools/**`、`src/crawlers/**` | `scripts/**`（tsx 执行） | 数据导入、拾句种子、诗词生成、微博/古诗文抓取 |
 | `resource/city/city.json` | `src/server/data/city.json` | `/api/mine/province` 数据源 |
 | `resource/category.js` | `src/server/data/category.ts` | 分类种子数据 |
-| Babel `build/` 产物 | `next build` | 不再需要 Babel 编译目录 |
+| Babel `build/` 产物 | `tsup` → `dist/server.js` | 单文件 ESM 产物，`node dist/server.js` 直接启动 |
 
 ## 2. 数据库兼容性
 
@@ -42,7 +42,7 @@
 
 | 旧依赖 | 新方案 | 原因 |
 | --- | --- | --- |
-| `koa`, `koa-router`, `koa-body`, `koa-bodyparser`, `koa-multer` | Next.js Route Handler + 原生 `Request.formData()` | 框架迁移 |
+| `koa`, `koa-router`, `koa-body`, `koa-bodyparser`, `koa-multer` | Hono 4 + `@hono/node-server` + 原生 `Request.formData()` | 框架迁移 |
 | `prop-types` | `makeProp` + `types`（自研轻量校验） | 服务端不需要 React prop-types |
 | `mongoose-auto-increment` | 自研兼容插件 | 停止维护，不支持 Mongoose 9 |
 | `request`, `request-promise` | 原生 `fetch` | 已废弃 |
@@ -70,10 +70,8 @@
 2. **`/page/about` 的版本号**
    原实现用 `Date.getDay()`（星期几）拼“下次可修改时间”，重写为 `getDate()`（日期）。
 3. **实时功能与定时任务的启动方式**
-   原服务启动即开启 Socket.IO 和定时任务。重写后：
-   - 普通 `pnpm dev` / `pnpm start`（Next.js 标准服务器）不提供 Socket.IO，实时调用变为空操作；
-   - 需要实时能力使用 `pnpm dev:realtime` / `pnpm start:realtime`；
-   - 定时任务默认不随服务器启动（`SCHEDULE_ENABLED=false`），推荐独立运行 `pnpm scheduler`，
+   - `pnpm dev` / `pnpm start` 默认开启 Socket.IO（`SOCKET_ENABLED=true`），设为 `false` 可关闭实时推送；
+   - 定时任务默认不随 HTTP 服务启动（`SCHEDULE_ENABLED=false`），推荐独立运行 `pnpm scheduler`，
      避免多实例重复执行。
 4. **请求日志**
    仍写入 `log` 集合，但会额外记录 `ip`、`method`，并对敏感字段脱敏；写入失败不影响请求。
@@ -126,7 +124,7 @@ MONGODB_URI=mongodb://127.0.0.1:27017/swing_rewrite_test   SMOKE_BASE_URL=http:/
 2. 配置 `MONGODB_URI` 指向旧库（集合结构无需迁移，`counters` 直接复用）；
 3. 配置 `APP_KEY` 与旧客户端一致；
 4. 按需配置 COS / SMS / ShowAPI；
-5. 启动：`pnpm build && pnpm start:realtime`（或反向代理到 `pnpm start`，实时功能拆分部署）；
+5. 启动：`pnpm build && pnpm start`；
 6. 验证 `/api/health`、`POST /api/wiki/meta`、`POST /api/home/list` 等只读接口后再切流量。
 
 ## 7. 已知限制

@@ -359,7 +359,7 @@ export async function fetchPoetry(): Promise<void> {
         .map((item) => {
           const $span = $('<span>' + item + '</span>')
           $span.remove('strong')
-          return $span.text().replace(/　/g, '')
+          return $span.text().replace(/\u3000/g, '')
         })
         .filter((item) => !!item)
     }
@@ -404,13 +404,13 @@ export async function fetchPoetry(): Promise<void> {
         .replace(/\n/g, '')
         .split('<br>')
         .filter((item) => !!item && item !== '译文' && item !== '注释')
-        .map((item) => $('<span>' + item + '</span>').text().replace(/　/g, ''))
+        .map((item) => $('<span>' + item + '</span>').text().replace(/\u3000/g, ''))
 
       poetry.annotate = ($translate.find('p').eq(1).html() || '')
         .replace(/\n/g, '')
         .split('<br>')
         .filter((item) => !!item)
-        .map((item) => $('<span>' + item + '</span>').text().replace(/　/g, ''))
+        .map((item) => $('<span>' + item + '</span>').text().replace(/\u3000/g, ''))
     }
 
     let $appreciation: CheerioSelection | false | null = null
@@ -693,7 +693,7 @@ export async function modifyPoetry(): Promise<void> {
 
   for (const item of poetrysData) {
     item.paragraphs = item.paragraphs.map((paragraph) =>
-      paragraph.replace(/(^\s+)|(\s+$)/g, '').replace(/[\(（].*[\)）]$/g, '')
+      paragraph.replace(/(^\s+)|(\s+$)/g, '').replace(/[(（].*[)）]$/g, '')
     )
     let genre = '诗'
 

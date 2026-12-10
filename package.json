@@ -1,17 +1,16 @@
 {
-  "name": "swing",
+  "name": "swing-server",
   "version": "2.0.0",
   "private": true,
-  "description": "Swing (诗芸) API server — Next.js + TypeScript rewrite of the original Koa service",
+  "type": "module",
+  "description": "Swing (诗芸) API server — Hono + TypeScript rewrite of the original Koa service",
   "engines": {
     "node": ">=20.9.0"
   },
   "scripts": {
-    "dev": "next dev",
-    "dev:realtime": "NODE_ENV=development tsx server.ts",
-    "build": "next build",
-    "start": "next start",
-    "start:realtime": "NODE_ENV=production tsx server.ts",
+    "dev": "NODE_ENV=development tsx watch server.ts",
+    "build": "tsup",
+    "start": "NODE_ENV=production node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
@@ -29,31 +28,31 @@
     "poetry-creator": "tsx scripts/poetry-creator.ts"
   },
   "dependencies": {
+    "@hono/node-server": "^1.14.1",
     "cheerio": "^1.2.0",
     "chinese-lunar": "^0.1.4",
     "cos-nodejs-sdk-v5": "^3.0.0",
+    "hono": "^4.7.10",
     "ioredis": "^6.1.1",
     "moment": "^2.31.0",
     "mongoose": "^9.13.2",
-    "next": "16.5.0",
     "node-schedule": "^2.1.2",
     "pinyin": "^4.0.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
     "sharp": "^0.35.6",
     "socket.io": "^4.8.4",
     "validator": "^13.15.35"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/node": "^24.19.4",
     "@types/node-schedule": "^2.1.8",
-    "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0",
     "@types/validator": "^13.15.11",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.5.0",
+    "globals": "^16.0.0",
     "socket.io-client": "^4.8.4",
+    "tsup": "^8.5.0",
     "tsx": "^4.23.15",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.33.1"
   }
 }

@@ -1,4 +1,4 @@
-:root {
+export const PAGE_STYLES = `:root {
   --background: #f7f5f0;
   --foreground: #2f2b26;
   --muted: #7a746b;
@@ -118,3 +118,4 @@ pre {
 .contact-item {
   margin-bottom: 12px;
 }
+`

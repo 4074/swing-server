@@ -70,9 +70,9 @@ export async function fetchBuffer(url: string, options: FetchOptions = {}): Prom
  * Whether the calling module is the process entry point, e.g. when run through
  * `tsx scripts/crawlers/weibo.ts` (`pnpm crawl:weibo`).
  *
- * `import.meta.url` alone is not enough: Next.js rewrites it when the scheduler
- * dynamically imports the crawler (`src/server/schedule/index.ts`). The entry
- * script name is therefore checked as well, which is also symlink safe.
+ * `import.meta.url` alone is not enough when the crawler is bundled into
+ * `dist/server.js` via `src/server/schedule/index.ts`. The entry script name is
+ * therefore checked as well, which is also symlink safe.
  */
 export function isDirectExecution(moduleUrl: string | undefined): boolean {
   const entry = process.argv[1]

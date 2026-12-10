@@ -1,4 +1,4 @@
-import mongoose, { Schema, type Model } from 'mongoose'
+import { Schema, type Model } from 'mongoose'
 import { defineModel } from './define'
 
 /**

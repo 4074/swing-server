@@ -1,17 +1,25 @@
-import next from 'eslint-config-next'
+import js from '@eslint/js'
+import globals from 'globals'
+import tseslint from 'typescript-eslint'
 
-const config = [
-  ...next,
+export default tseslint.config(
   {
-    ignores: ['.next/**', 'node_modules/**', '.pnpm-store/**', '.smoke/**', '.tmp-src/**', 'next-env.d.ts'],
+    ignores: ['dist/**', 'node_modules/**', '.pnpm-store/**', '.smoke/**', '.tmp-src/**'],
   },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
   {
-    rules: {
-      // The project intentionally links to externally served assets and uses
-      // anchor tags in server components for a few static pages.
-      '@next/next/no-img-element': 'off',
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
     },
-  },
-]
-
-export default config
+    rules: {
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
+      '@typescript-eslint/no-explicit-any': 'off',
+    },
+  }
+)

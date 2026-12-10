@@ -326,7 +326,7 @@ async function saveCards(target: CrawlerTargetDoc, publisher: PublisherDoc): Pro
 
 async function getPoetryFromContent(content: string): Promise<PoetryDoc | null> {
   const arr = content
-    .split(/[，。？；\.\s\r\n]/)
+    .split(/[，。？；.\s\r\n]/)
     .map((item) => item.trim())
     .filter((item) => item.length >= 4)
 
