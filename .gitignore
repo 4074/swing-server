@@ -10,11 +10,11 @@ dist/
 *.tsbuildinfo
 
 # local data & uploads
-data/
-upload/
-resource/poetry/
-resource/gushiwen/
-resource/poetryCreator/
+/data/
+/upload/
+/resource/poetry/
+/resource/gushiwen/
+/resource/poetryCreator/
 
 # env
 .env
