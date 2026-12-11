@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 import { createApp } from './app'
 
 describe('swing-server Hono app', () => {
-  const app = createApp()
+  const app = createApp({ requestLog: false })
 
   it('serves GET /api/health without touching MongoDB', async () => {
     const res = await app.request('/api/health')
@@ -72,5 +72,20 @@ describe('swing-server Hono app', () => {
     const res = await app.request('/nonexistent-page')
     assert.equal(res.status, 404)
     assert.equal(await res.text(), 'Not Found')
+  })
+
+  it('logs incoming and completed HTTP requests via Hono logger middleware', async () => {
+    const lines: string[] = []
+    const loggedApp = createApp({
+      requestLog: (message, ...rest) => {
+        lines.push([message, ...rest].join(' '))
+      },
+    })
+
+    const res = await loggedApp.request('/api/health')
+    assert.equal(res.status, 200)
+    assert.equal(lines.length, 2)
+    assert.match(lines[0], /GET.*\/api\/health/)
+    assert.match(lines[1], /GET.*\/api\/health.*200/)
   })
 })
