@@ -112,11 +112,12 @@ async function insert(file: string, collection: string): Promise<void> {
     if (err.code === 'ENOENT') {
       throw new Error(
         '未找到 mongoimport 命令 (mongoimport not found). 请安装 MongoDB Database Tools 并确保它在 PATH 中。\n' +
-          'Install MongoDB Database Tools and make sure `mongoimport` is on your PATH.'
+          'Install MongoDB Database Tools and make sure `mongoimport` is on your PATH.',
+        { cause: error }
       )
     }
     const detail = (err.stderr || err.message || '').trim()
-    throw new Error(`mongoimport 导入失败 (mongoimport failed): ${detail}`)
+    throw new Error(`mongoimport 导入失败 (mongoimport failed): ${detail}`, { cause: error })
   }
 }
 

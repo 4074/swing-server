@@ -12,8 +12,6 @@ export interface PickupMatchOutput extends PickupMatchDoc {
 }
 
 export async function list(uid?: number) {
-  let result: PickupListItem[] = []
-
   const list = await PickupMatch.find().exec()
   let index: number | undefined = 0
   if (uid) {
@@ -23,7 +21,7 @@ export async function list(uid?: number) {
     }
   }
 
-  result = list.map((item) => ({
+  const result: PickupListItem[] = list.map((item) => ({
     index: item.index,
     got: index !== undefined && item.index <= index,
   }))

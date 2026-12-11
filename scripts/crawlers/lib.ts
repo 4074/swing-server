@@ -79,7 +79,7 @@ export function isDirectExecution(moduleUrl: string | undefined): boolean {
   if (!entry) return false
 
   if (typeof moduleUrl === 'string' && moduleUrl) {
-    let modulePath = ''
+    let modulePath: string
     try {
       modulePath = new URL(moduleUrl).pathname
     } catch {
