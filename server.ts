@@ -17,8 +17,9 @@ import { connectDB, disconnectDB } from './src/server/db'
 import { createSocketEmitter } from './src/server/socket/notify'
 import { setSocketEmitter } from './src/server/socket/emitter'
 import schedule from './src/server/schedule'
+import { getLocalNetworkIPs, isWildcardHost } from './src/server/utils/network'
 
-const hostname = process.env.HOST ?? '0.0.0.0'
+const hostname = process.env.HOST?.trim() || '0.0.0.0'
 
 async function main(): Promise<void> {
   const app = createApp()
@@ -46,9 +47,23 @@ async function main(): Promise<void> {
 
   server.listen(config.port, hostname, () => {
     const socketInfo = config.socket.enabled ? '/s/notify' : 'disabled'
-    console.info(
-      `> swing-server ready on http://${hostname}:${config.port} (env=${process.env.NODE_ENV ?? 'development'}, socket.io=${socketInfo})`
-    )
+    const envName = process.env.NODE_ENV ?? 'development'
+    if (isWildcardHost(hostname)) {
+      const lanIPs = getLocalNetworkIPs()
+      console.info(`> swing-server ready (env=${envName}, socket.io=${socketInfo})`)
+      console.info(`  - Local:   http://localhost:${config.port}`)
+      if (lanIPs.length > 0) {
+        for (const ip of lanIPs) {
+          console.info(`  - Network: http://${ip}:${config.port}`)
+        }
+      } else {
+        console.info(`  - Network: http://${hostname}:${config.port}`)
+      }
+    } else {
+      console.info(
+        `> swing-server ready on http://${hostname}:${config.port} (env=${envName}, socket.io=${socketInfo})`
+      )
+    }
   })
 
   let shuttingDown = false

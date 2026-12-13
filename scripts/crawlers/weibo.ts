@@ -17,13 +17,15 @@ import type { HydratedDocument } from 'mongoose'
 import type { ImageSize, Post, Poetry, Publisher, CrawlerTarget } from '@/server/models'
 import { CrawlerStatus, CrawlerTarget as CrawlerTargetModel, Post as PostModel, Poetry as PoetryModel, Publisher as PublisherModel } from '@/server/models'
 import { PostService } from '@/server/services'
+import { config } from '@/server/config'
 import { connectDB, disconnectDB } from '@/server/db'
 import Utils from '@/server/utils/utils'
 import log from '@/server/utils/logger'
 import {
+  HttpError,
   MOBILE_USER_AGENT,
   fetchBuffer,
-  fetchText,
+  fetchResponse,
   isDirectExecution,
 } from './lib'
 
@@ -35,6 +37,8 @@ import {
 const host = 'https://m.weibo.cn/api/container/getIndex'
 /** `https://m.weibo.cn/statuses/extend` (long post text) */
 const hostContent = 'https://m.weibo.cn/statuses/extend'
+/** `https://m.weibo.cn/api/config` (session / XSRF-TOKEN bootstrap) */
+const hostConfig = 'https://m.weibo.cn/api/config'
 
 const cardParams = {
   type: 'uid',
@@ -49,10 +53,222 @@ const userParams = {
 /** Account inserted when the `crawler_target` collection is empty. */
 const DEFAULT_TARGET_KEY = '2804506181'
 
-const weiboHeaders: Record<string, string> = {
+/** Headers sent when probing Weibo CDN images (never includes auth cookies). */
+const weiboImageHeaders: Record<string, string> = {
   'User-Agent': MOBILE_USER_AGENT,
   Referer: 'https://m.weibo.cn/',
-  'X-Requested-With': 'XMLHttpRequest',
+}
+
+interface WeiboConfigResponse {
+  data?: {
+    login?: boolean
+    st?: string
+  }
+}
+
+/**
+ * Thrown when `m.weibo.cn` rejects requests due to missing/expired session
+ * credentials (HTTP 432 or `{ ok: -100 }` login redirect).
+ */
+export class WeiboAuthError extends Error {
+  readonly status?: number
+  readonly code?: number
+
+  constructor(message: string, details: { status?: number; code?: number } = {}) {
+    super(message)
+    this.name = 'WeiboAuthError'
+    this.status = details.status
+    this.code = details.code
+  }
+}
+
+/** Parse a browser `Cookie` header string into a `name -> value` map. */
+export function parseCookieString(raw: string): Map<string, string> {
+  const cookies = new Map<string, string>()
+  const cleaned = raw.trim().replace(/^cookie:\s*/i, '')
+  if (!cleaned) return cookies
+
+  for (const part of cleaned.split(';')) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    const eq = trimmed.indexOf('=')
+    if (eq <= 0) continue
+    const name = trimmed.slice(0, eq).trim()
+    const value = trimmed.slice(eq + 1).trim()
+    if (!name) continue
+    if (value === 'deleted') {
+      cookies.delete(name)
+    } else {
+      cookies.set(name, value)
+    }
+  }
+
+  return cookies
+}
+
+export interface WeiboSessionOptions {
+  cookie?: string
+  requestDelayMs?: number
+  fetchImpl?: typeof fetchResponse
+  sleepImpl?: (ms: number) => Promise<void>
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function extractSetCookies(response: Response): string[] {
+  const headers = response.headers as Headers & { getSetCookie?: () => string[] }
+  if (typeof headers.getSetCookie === 'function') {
+    return headers.getSetCookie()
+  }
+  const single = response.headers.get('set-cookie')
+  return single ? [single] : []
+}
+
+/**
+ * Stateful HTTP session for `m.weibo.cn`.
+ *
+ * `m.weibo.cn/api/container/getIndex` returns HTTP 432 or `{ ok: -100 }` when
+ * called without a valid logged-in session (`SUB` cookie), matching PWA headers
+ * (`MWeibo-Pwa`, `X-XSRF-TOKEN`, `Referer`), or request pacing. This session:
+ *  - maintains a cookie jar initialised from `WEIBO_COOKIE`;
+ *  - bootstraps/refreshes `XSRF-TOKEN` & `WEIBOCN_FROM` via `/api/config`;
+ *  - paces requests to avoid rate-limit HTTP 432 responses;
+ *  - retries a transient HTTP 432 once after refreshing `/api/config`, then
+ *    raises `WeiboAuthError` so the crawl stops instead of hammering all targets.
+ */
+export class WeiboSession {
+  readonly cookies: Map<string, string>
+  private readonly requestDelayMs: number
+  private readonly fetchImpl: typeof fetchResponse
+  private readonly sleepImpl: (ms: number) => Promise<void>
+  private st = ''
+  private initialized = false
+  private lastRequestAt = 0
+
+  constructor(options: WeiboSessionOptions = {}) {
+    const rawCookie = options.cookie ?? process.env.WEIBO_COOKIE ?? config.weibo.cookie
+    this.cookies = parseCookieString(rawCookie)
+    this.requestDelayMs = Math.max(0, options.requestDelayMs ?? config.weibo.requestDelayMs)
+    this.fetchImpl = options.fetchImpl ?? fetchResponse
+    this.sleepImpl = options.sleepImpl ?? defaultSleep
+  }
+
+  hasAuthCookie(): boolean {
+    return this.cookies.has('SUB')
+  }
+
+  serializeCookies(): string {
+    return Array.from(this.cookies.entries())
+      .map(([name, value]) => `${name}=${value}`)
+      .join('; ')
+  }
+
+  buildHeaders(referer = 'https://m.weibo.cn/'): Record<string, string> {
+    const headers: Record<string, string> = {
+      'User-Agent': MOBILE_USER_AGENT,
+      Accept: 'application/json, text/plain, */*',
+      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+      Referer: referer,
+      'X-Requested-With': 'XMLHttpRequest',
+      'MWeibo-Pwa': '1',
+    }
+
+    const cookieHeader = this.serializeCookies()
+    if (cookieHeader) {
+      headers.Cookie = cookieHeader
+    }
+
+    const xsrf = this.cookies.get('XSRF-TOKEN') || this.st
+    if (xsrf) {
+      headers['X-XSRF-TOKEN'] = xsrf
+    }
+
+    return headers
+  }
+
+  mergeSetCookies(response: Response): void {
+    for (const raw of extractSetCookies(response)) {
+      const pair = raw.split(';')[0]?.trim()
+      if (!pair) continue
+      const eq = pair.indexOf('=')
+      if (eq <= 0) continue
+      const name = pair.slice(0, eq).trim()
+      const value = pair.slice(eq + 1).trim()
+      if (!name) continue
+      if (value === 'deleted') {
+        this.cookies.delete(name)
+      } else {
+        this.cookies.set(name, value)
+      }
+    }
+  }
+
+  async refreshConfig(): Promise<boolean> {
+    this.initialized = true
+    try {
+      const response = await this.fetchImpl(hostConfig, {
+        headers: this.buildHeaders('https://m.weibo.cn/'),
+      })
+      this.mergeSetCookies(response)
+      const body = await response.text()
+      const json = JSON.parse(body) as WeiboConfigResponse
+      if (json.data?.st) {
+        this.st = json.data.st
+      }
+      return Boolean(json.data?.login)
+    } catch {
+      return false
+    }
+  }
+
+  private async pace(): Promise<void> {
+    if (this.requestDelayMs <= 0) return
+    const now = Date.now()
+    if (this.lastRequestAt > 0) {
+      const elapsed = now - this.lastRequestAt
+      if (elapsed < this.requestDelayMs) {
+        await this.sleepImpl(this.requestDelayMs - elapsed)
+      }
+    }
+    this.lastRequestAt = Date.now()
+  }
+
+  async fetchText(url: string, referer = 'https://m.weibo.cn/'): Promise<string> {
+    if (!this.initialized) {
+      await this.refreshConfig()
+    }
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await this.pace()
+      try {
+        const response = await this.fetchImpl(url, {
+          headers: this.buildHeaders(referer),
+        })
+        this.mergeSetCookies(response)
+        return await response.text()
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 432) {
+          if (attempt === 0) {
+            await this.refreshConfig()
+            await this.sleepImpl(Math.max(this.requestDelayMs, 2000))
+            continue
+          }
+          const hint = this.hasAuthCookie()
+            ? 'WEIBO_COOKIE may be expired or rate-limited — refresh it from a logged-in m.weibo.cn session.'
+            : 'WEIBO_COOKIE is not configured — copy the Cookie header (including SUB=...) from a logged-in m.weibo.cn session into .env.local.'
+          throw new WeiboAuthError(
+            `m.weibo.cn returned HTTP 432 for ${url}. ${hint}`,
+            { status: 432 }
+          )
+        }
+        throw error
+      }
+    }
+
+    throw new WeiboAuthError(`m.weibo.cn returned HTTP 432 for ${url}.`, { status: 432 })
+  }
 }
 
 interface WeiboUserInfo {
@@ -95,6 +311,8 @@ interface WeiboContainerData {
 
 interface WeiboContainerResponse {
   ok?: number
+  msg?: string
+  url?: string
   data?: WeiboContainerData
 }
 
@@ -134,24 +352,37 @@ interface WeiboPostParams {
 /*                                Crawl entry                                 */
 /* -------------------------------------------------------------------------- */
 
-export default async function weibo(): Promise<void> {
-  const targets = await getTargets()
+export default async function weibo(session = new WeiboSession()): Promise<void> {
+  let targets = await getTargets()
 
   if (!targets.length) {
-    await CrawlerTargetModel.create({ key: DEFAULT_TARGET_KEY, from: 'weibo' })
+    const created = await CrawlerTargetModel.create({ key: DEFAULT_TARGET_KEY, from: 'weibo' })
+    targets = [created]
+  }
+
+  const loggedIn = await session.refreshConfig()
+  if (!loggedIn && !session.hasAuthCookie()) {
+    console.warn(
+      '[crawler/weibo] WEIBO_COOKIE is not set (missing SUB cookie); ' +
+      'm.weibo.cn requires a valid session cookie to avoid HTTP 432 / login redirects.'
+    )
   }
 
   for (const target of targets) {
     // The original loop had no error handling: one bad target killed the whole
-    // crawl. Keep going instead and report the failure through the log model.
+    // crawl. Keep going on per-target failures, but stop immediately on session
+    // auth/432 errors so we do not hammer m.weibo.cn with doomed requests.
     try {
-      const publisher = await saveUser(target)
+      const publisher = await saveUser(target, session)
       if (!publisher) {
         console.warn('[crawler/weibo] no user info for target', target.key)
         continue
       }
-      await saveCards(target, publisher)
+      await saveCards(target, publisher, session)
     } catch (error) {
+      if (error instanceof WeiboAuthError) {
+        throw error
+      }
       console.error('[crawler/weibo] target failed:', target.key, error)
       await log('server:crawler/weibo', 0, 'crawler', {
         target: target.key,
@@ -165,12 +396,20 @@ async function getTargets() {
   return CrawlerTargetModel.find({ from: 'weibo', status: 1 })
 }
 
-async function saveUser(target: CrawlerTargetDoc): Promise<PublisherDoc | undefined> {
-  const json = await getJSON({
-    ...userParams,
-    containerid: userParams.containerid + target.key,
-    value: target.key,
-  })
+async function saveUser(
+  target: CrawlerTargetDoc,
+  session: WeiboSession
+): Promise<PublisherDoc | undefined> {
+  const referer = `https://m.weibo.cn/u/${target.key}`
+  const json = await getJSON(
+    {
+      ...userParams,
+      containerid: userParams.containerid + target.key,
+      value: target.key,
+    },
+    session,
+    referer
+  )
 
   if (json && json.userInfo) {
     let publisher = await PublisherModel.findOne({ key: target.key, from: 'weibo' })
@@ -190,12 +429,21 @@ async function saveUser(target: CrawlerTargetDoc): Promise<PublisherDoc | undefi
   return undefined
 }
 
-async function saveCards(target: CrawlerTargetDoc, publisher: PublisherDoc): Promise<PostDoc[]> {
-  const json = await getJSON({
-    ...cardParams,
-    containerid: cardParams.containerid + target.key,
-    value: target.key,
-  })
+async function saveCards(
+  target: CrawlerTargetDoc,
+  publisher: PublisherDoc,
+  session: WeiboSession
+): Promise<PostDoc[]> {
+  const referer = `https://m.weibo.cn/u/${target.key}`
+  const json = await getJSON(
+    {
+      ...cardParams,
+      containerid: cardParams.containerid + target.key,
+      value: target.key,
+    },
+    session,
+    referer
+  )
 
   const result: PostDoc[] = []
 
@@ -222,7 +470,7 @@ async function saveCards(target: CrawlerTargetDoc, publisher: PublisherDoc): Pro
     const images: string[] = []
     const imageSizes: ImageSize[] = []
 
-    let content = await clearContent(mblog.text, id)
+    let content = await clearContent(mblog.text, id, session)
     const time = Utils.agoToTime(mblog.created_at)
 
     if (content.length > 160 || forbiddenContent(content)) continue
@@ -372,7 +620,7 @@ function forbiddenContent(source: string): boolean {
   return /#每日一减#/.test(source) || /瘦下来/.test(source)
 }
 
-async function clearContent(source: string, id?: string): Promise<string> {
+async function clearContent(source: string, id?: string, session?: WeiboSession): Promise<string> {
   let result = source
 
   result = result.replace(/<br \/>/g, '\n')
@@ -390,12 +638,15 @@ async function clearContent(source: string, id?: string): Promise<string> {
 
   if (/\.\.\.全文$/.test(result)) {
     const statusId = id ? id.split('_-_')[1] : undefined
-    if (statusId) {
+    if (statusId && session) {
       try {
-        const body = await fetchText(hostContent + '?id=' + statusId, { headers: weiboHeaders })
+        const body = await session.fetchText(
+          hostContent + '?id=' + statusId,
+          'https://m.weibo.cn/detail/' + statusId
+        )
         const json = JSON.parse(body) as WeiboLongTextResponse
         if (json.ok && json.data && json.data.longTextContent) {
-          result = await clearContent(json.data.longTextContent)
+          result = await clearContent(json.data.longTextContent, undefined, session)
         }
       } catch {
         // The original swallowed every long-text error here as well.
@@ -410,31 +661,30 @@ async function clearContent(source: string, id?: string): Promise<string> {
 /*                              Network helpers                               */
 /* -------------------------------------------------------------------------- */
 
-async function getJSON(option: QueryParams): Promise<WeiboContainerData | undefined> {
+async function getJSON(
+  option: QueryParams,
+  session: WeiboSession,
+  referer = 'https://m.weibo.cn/'
+): Promise<WeiboContainerData | undefined> {
   const url = host + '?' + Utils.createQueryString(option)
 
   let body: string
   try {
-    body = await fetchText(url, { headers: weiboHeaders })
+    body = await session.fetchText(url, referer)
   } catch (error) {
     await log('server:crawler/weibo', 0, 'crawler', {
       url,
       message: errorMessage(error),
     }, 'error')
+    if (error instanceof WeiboAuthError) {
+      throw error
+    }
     return undefined
   }
 
+  let json: WeiboContainerResponse
   try {
-    const json = JSON.parse(body) as WeiboContainerResponse
-    if (json.ok === 1) {
-      return json.data
-    }
-
-    await log('server:crawler/weibo', 0, 'crawler', {
-      option,
-      json,
-    }, 'error')
-    return undefined
+    json = JSON.parse(body) as WeiboContainerResponse
   } catch (error) {
     await log('server:crawler/weibo', 0, 'crawler', {
       body,
@@ -442,6 +692,27 @@ async function getJSON(option: QueryParams): Promise<WeiboContainerData | undefi
     }, 'error')
     return undefined
   }
+
+  if (json.ok === 1) {
+    return json.data
+  }
+
+  await log('server:crawler/weibo', 0, 'crawler', {
+    option,
+    json,
+  }, 'error')
+
+  if (json.ok === -100) {
+    const hint = session.hasAuthCookie()
+      ? 'WEIBO_COOKIE has expired — copy a fresh Cookie header from a logged-in m.weibo.cn session.'
+      : 'Set WEIBO_COOKIE (including SUB=...) from a logged-in m.weibo.cn session in .env.local.'
+    throw new WeiboAuthError(
+      `m.weibo.cn requires authentication (ok: -100) for ${url}. ${hint}`,
+      { code: -100 }
+    )
+  }
+
+  return undefined
 }
 
 /**
@@ -451,7 +722,7 @@ async function getJSON(option: QueryParams): Promise<WeiboContainerData | undefi
  */
 async function fetchImageSize(url: string): Promise<{ width: number; height: number } | undefined> {
   try {
-    const buffer = await fetchBuffer(url, { headers: weiboHeaders })
+    const buffer = await fetchBuffer(url, { headers: weiboImageHeaders })
     const metadata = await sharp(buffer).metadata()
     if (!metadata.width || !metadata.height) return undefined
     return { width: metadata.width, height: metadata.height }
@@ -492,7 +763,11 @@ async function runDirect(): Promise<void> {
 
 if (isDirectExecution(import.meta.url)) {
   runDirect().catch((error) => {
-    console.error('[crawler/weibo] failed:', error)
+    if (error instanceof WeiboAuthError) {
+      console.error('[crawler/weibo]', error.message)
+    } else {
+      console.error('[crawler/weibo] failed:', error)
+    }
     process.exitCode = 1
   })
 }

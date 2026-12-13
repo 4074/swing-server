@@ -73,8 +73,20 @@ export const config = {
   },
 
   social: {
+    wechat: {
+      appId: envString('WECHAT_APP_ID', 'wx8fe4d27caabf2c86'),
+      appSecret: envString('WECHAT_APP_SECRET'),
+    },
+    weibo: {
+      appKey: envString('WEIBO_APP_KEY', '3179435101'),
+      appSecret: envString('WEIBO_APP_SECRET'),
+    },
     qq: {
       id: envString('QQ_APP_ID', '101491799'),
+    },
+    apple: {
+      teamId: envString('APPLE_TEAM_ID', 'A7SERSCQNW'),
+      bundleId: envString('APPLE_BUNDLE_ID', 'name.4074.poetry'),
     },
   },
 
@@ -98,6 +110,16 @@ export const config = {
 
   schedule: {
     enabled: envBoolean('SCHEDULE_ENABLED', false),
+  },
+
+  weibo: {
+    /**
+     * Cookie header from a logged-in `m.weibo.cn` session (must include `SUB=...`).
+     * Required by `m.weibo.cn/api/container/getIndex` to avoid HTTP 432 / login redirects.
+     */
+    cookie: envString('WEIBO_COOKIE'),
+    /** Delay in milliseconds between consecutive Weibo API calls to avoid HTTP 432 rate limiting. */
+    requestDelayMs: envNumber('WEIBO_REQUEST_DELAY_MS', 1500),
   },
 }
 

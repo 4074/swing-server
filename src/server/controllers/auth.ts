@@ -33,10 +33,15 @@ export async function signinWithSocial(ctx: ApiContext) {
 
   try {
     const user = await UserService.loginWithSocial(params.type, params.data)
+    if (user?.id) {
+      void NotifyService.createFollowNotifySubscription(user.id).catch((error: unknown) => {
+        console.error('[auth] createFollowNotifySubscription failed:', error)
+      })
+    }
     return Utils.jsonit(user)
   } catch (error) {
     console.error(error)
-    return Utils.jsonit(false, (error as Error).message)
+    return Utils.jsonit(false, Utils.formatErrorMessage(error as Error))
   }
 }
 

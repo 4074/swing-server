@@ -66,6 +66,7 @@ pnpm db:*             # 数据导入脚本
 | `SHOWAPI_APP_ID` / `SHOWAPI_SECRET` | 藏头诗生成 | 空（`create_poetry` 不可用） |
 | `UPLOAD_DIR` / `DATA_DIR` / `RESOURCE_DIR` | 临时上传目录与数据集目录 | 系统临时目录 / `./data` / `./resource` |
 | `SOCKET_ENABLED` / `SCHEDULE_ENABLED` | 实时通知 / 定时任务开关 | `true` / `false` |
+| `WEIBO_COOKIE` / `WEIBO_REQUEST_DELAY_MS` | 微博爬虫登录态 Cookie（需含 `SUB=`，用于避免 `m.weibo.cn` HTTP 432 / 登录跳转）与请求间隔 | 空 / `1500` |
 
 ## 目录结构
 

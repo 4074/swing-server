@@ -30,6 +30,30 @@ describe('swing-server Hono app', () => {
     assert.equal(postRes.headers.get('allow'), 'GET')
   })
 
+  it('serves standard Universal Links AASA at /.well-known/apple-app-site-association and /apple-app-site-association', async () => {
+    for (const path of ['/.well-known/apple-app-site-association', '/apple-app-site-association']) {
+      const res = await app.request(path)
+      assert.equal(res.status, 200)
+      assert.match(res.headers.get('content-type') ?? '', /application\/json/)
+      const body = (await res.json()) as {
+        applinks: { apps: string[]; details: Array<{ appID: string; paths: string[] }> }
+      }
+      assert.deepEqual(body.applinks.apps, [])
+      assert.equal(body.applinks.details[0]?.appID, 'A7SERSCQNW.name.4074.poetry')
+      assert.deepEqual(body.applinks.details[0]?.paths, [
+        '/poetry/*',
+        '/ul/*',
+        '/qq_conn/101491799/*',
+      ])
+    }
+
+    const postRes = await app.request('/.well-known/apple-app-site-association', {
+      method: 'POST',
+    })
+    assert.equal(postRes.status, 405)
+    assert.equal(postRes.headers.get('allow'), 'GET')
+  })
+
   it('returns 404 for unknown API routes and 405 for wrong HTTP methods', async () => {
     const missing = await app.request('/api/does/not/exist', { method: 'POST' })
     assert.equal(missing.status, 404)

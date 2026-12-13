@@ -31,6 +31,21 @@ export interface FetchOptions {
   headers?: Record<string, string>
 }
 
+/** Error thrown when an upstream crawler HTTP request returns a non-2xx status. */
+export class HttpError extends Error {
+  readonly status: number
+  readonly statusText: string
+  readonly url: string
+
+  constructor(url: string, status: number, statusText: string) {
+    super(`GET ${url} failed with HTTP ${status} ${statusText}`.trim())
+    this.name = 'HttpError'
+    this.status = status
+    this.statusText = statusText
+    this.url = url
+  }
+}
+
 function buildHeaders(options: FetchOptions): Record<string, string> {
   return {
     'User-Agent': DESKTOP_USER_AGENT,
@@ -38,31 +53,29 @@ function buildHeaders(options: FetchOptions): Record<string, string> {
   }
 }
 
-/** `fetch` a URL and return its body as text. Throws on non-2xx responses. */
-export async function fetchText(url: string, options: FetchOptions = {}): Promise<string> {
+/** `fetch` a URL and return the raw `Response`. Throws `HttpError` on non-2xx responses. */
+export async function fetchResponse(url: string, options: FetchOptions = {}): Promise<Response> {
   const response = await fetch(url, {
     signal: AbortSignal.timeout(options.timeoutMs ?? FETCH_TIMEOUT_MS),
     headers: buildHeaders(options),
   })
 
   if (!response.ok) {
-    throw new Error(`GET ${url} failed with HTTP ${response.status} ${response.statusText}`)
+    throw new HttpError(url, response.status, response.statusText)
   }
 
+  return response
+}
+
+/** `fetch` a URL and return its body as text. Throws `HttpError` on non-2xx responses. */
+export async function fetchText(url: string, options: FetchOptions = {}): Promise<string> {
+  const response = await fetchResponse(url, options)
   return response.text()
 }
 
 /** `fetch` a URL and return its body as a `Buffer` (used for image probing). */
 export async function fetchBuffer(url: string, options: FetchOptions = {}): Promise<Buffer> {
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(options.timeoutMs ?? FETCH_TIMEOUT_MS),
-    headers: buildHeaders(options),
-  })
-
-  if (!response.ok) {
-    throw new Error(`GET ${url} failed with HTTP ${response.status} ${response.statusText}`)
-  }
-
+  const response = await fetchResponse(url, options)
   return Buffer.from(await response.arrayBuffer())
 }
 
