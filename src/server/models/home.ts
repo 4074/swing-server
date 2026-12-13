@@ -51,6 +51,7 @@ export interface HomeKrPre {
   author: string
   content: string[]
   dateid: number
+  image?: string
   status: number
   createAt: Date
   updateAt: Date
@@ -66,6 +67,7 @@ const homeKrPreSchema = new Schema<HomeKrPre>(
     author: { type: String },
     content: { type: [String] },
     dateid: { type: Number },
+    image: { type: String },
     status: { type: Number, default: 1 },
     createAt: { type: Date, default: Date.now },
     updateAt: { type: Date, default: Date.now },

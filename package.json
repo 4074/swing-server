@@ -15,6 +15,8 @@
     "lint": "eslint .",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "scheduler": "tsx scripts/scheduler.ts",
+    "create:kr": "tsx scripts/create-kr.ts",
+    "create:krpre": "tsx scripts/create-kr-pre.ts",
     "crawl:weibo": "tsx scripts/crawlers/weibo.ts",
     "crawl:gushiwen": "tsx scripts/crawlers/gushiwen.ts",
     "db:insert-users": "tsx scripts/database/insert-users.ts",

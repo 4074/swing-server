@@ -27,6 +27,7 @@ export interface HomeKrParams {
   title: string
   content: string[]
   pid?: Types.ObjectId | string
+  image?: string
 }
 
 export interface HomeKrPreParams {
@@ -35,6 +36,7 @@ export interface HomeKrPreParams {
   title: string
   content: string[]
   dateid: number
+  image?: string
 }
 
 interface ReadRankItem {
@@ -177,6 +179,7 @@ export async function createKr(params: HomeKrParams) {
     description: desc.join(' '),
     author: params.author,
     content: params.content,
+    ...(params.image ? { image: params.image } : {}),
   }
 
   return HomeCard.create({
@@ -244,6 +247,7 @@ export async function createKrPre(params: HomeKrPreParams) {
     author: params.author,
     dateid: params.dateid,
     content: params.content,
+    ...(params.image ? { image: params.image } : {}),
   }
 
   return HomeKrPre.create(data)
