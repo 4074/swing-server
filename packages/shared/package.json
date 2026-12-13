@@ -1,0 +1,23 @@
+{
+  "name": "@swing/shared",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./constants": "./src/constants/index.ts",
+    "./types": "./src/types/index.ts",
+    "./utils/t2s": "./src/utils/t2s.ts",
+    "./utils/date": "./src/utils/date.ts",
+    "./data/city": "./src/data/city.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.0"
+  }
+}

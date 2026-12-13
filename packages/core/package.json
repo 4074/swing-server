@@ -1,0 +1,79 @@
+{
+  "name": "@swing/core",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "node": "./src/index.ts",
+      "browser": "./src/browser-guard.ts",
+      "default": "./src/index.ts"
+    },
+    "./env": {
+      "node": "./src/env.ts",
+      "browser": "./src/browser-guard.ts",
+      "default": "./src/env.ts"
+    },
+    "./config": {
+      "node": "./src/config.ts",
+      "browser": "./src/browser-guard.ts",
+      "default": "./src/config.ts"
+    },
+    "./db": {
+      "node": "./src/db.ts",
+      "browser": "./src/browser-guard.ts",
+      "default": "./src/db.ts"
+    },
+    "./models": {
+      "node": "./src/models/index.ts",
+      "browser": "./src/browser-guard.ts",
+      "default": "./src/models/index.ts"
+    },
+    "./services": {
+      "node": "./src/services/index.ts",
+      "browser": "./src/browser-guard.ts",
+      "default": "./src/services/index.ts"
+    },
+    "./services/*": {
+      "node": "./src/services/*.ts",
+      "browser": "./src/browser-guard.ts",
+      "default": "./src/services/*.ts"
+    },
+    "./socket/emitter": {
+      "node": "./src/socket/emitter.ts",
+      "browser": "./src/browser-guard.ts",
+      "default": "./src/socket/emitter.ts"
+    },
+    "./utils/*": {
+      "node": "./src/utils/*.ts",
+      "browser": "./src/browser-guard.ts",
+      "default": "./src/utils/*.ts"
+    },
+    "./data/category": {
+      "node": "./src/data/category.ts",
+      "browser": "./src/browser-guard.ts",
+      "default": "./src/data/category.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@swing/shared": "workspace:*",
+    "chinese-lunar": "^0.1.4",
+    "cos-nodejs-sdk-v5": "^3.0.0",
+    "ioredis": "^6.1.1",
+    "moment": "^2.31.0",
+    "mongoose": "^9.13.4",
+    "pinyin": "^4.0.0",
+    "sharp": "^0.35.6",
+    "validator": "^13.15.35"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/validator": "^13.15.11",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.0"
+  }
+}

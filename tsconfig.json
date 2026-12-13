@@ -1,24 +1,9 @@
 {
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "allowJs": false,
-    "skipLibCheck": true,
-    "strict": true,
-    "noUncheckedIndexedAccess": false,
-    "noEmit": true,
-    "esModuleInterop": true,
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "jsx": "react-jsx",
-    "jsxImportSource": "hono/jsx",
-    "incremental": true,
-    "paths": {
-      "@/*": ["./src/*"]
-    }
+    "types": ["node"],
+    "tsBuildInfoFile": "./tsconfig.scripts.tsbuildinfo"
   },
-  "include": ["server.ts", "tsup.config.ts", "src/**/*.ts", "src/**/*.tsx", "scripts/**/*.ts"],
-  "exclude": ["node_modules", "dist", ".smoke", ".tmp-src", ".pnpm-store"]
+  "include": ["scripts/**/*.ts"],
+  "exclude": ["node_modules", "dist", "apps", "packages", ".smoke", ".tmp-src", ".pnpm-store"]
 }

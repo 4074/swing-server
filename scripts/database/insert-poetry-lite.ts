@@ -35,17 +35,17 @@
  * Datasets are NOT vendored; every task reports the exact expected path when
  * its input is missing. `RESOURCE_DIR` / `DATA_DIR` override the defaults.
  */
-import '@/server/env'
+import '@swing/core/env'
 import { execFile } from 'node:child_process'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { pinyin } from 'pinyin'
-import { config } from '@/server/config'
-import { connectDB, disconnectDB } from '@/server/db'
-import { Author, Poetry } from '@/server/models'
-import { fileExists } from '@/server/utils/fs'
-import t2s from '@/server/utils/t2s'
+import { config } from '@swing/core/config'
+import { connectDB, disconnectDB } from '@swing/core/db'
+import { Author, Poetry } from '@swing/core/models'
+import { fileExists } from '@swing/core/utils/fs'
+import t2s from '@swing/core/utils/t2s'
 
 const execFileAsync = promisify(execFile)
 

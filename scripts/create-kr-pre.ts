@@ -10,19 +10,21 @@
  * Content can be passed as a delimited string, a JSON array, or repeated
  * `--content` flags. `--dateid` accepts `YYYYMMDD` or `YYYY-MM-DD`.
  */
-import '@/server/env'
+import '@swing/core/env'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import moment from 'moment'
-import { connectDB, disconnectDB } from '@/server/db'
-import { HomeService } from '@/server/services'
-import type { HomeKrPreParams } from '@/server/services/home'
+import { KR_SIDES, normalizeHexColor, type KrSide } from '@swing/shared'
+import { connectDB, disconnectDB } from '@swing/core/db'
+import { HomeService } from '@swing/core/services'
+import type { HomeKrPreParams } from '@swing/core/services/home'
 
 const VALID_MODES = new Set(['朝', '夕'])
+const VALID_SIDES = new Set<string>(KR_SIDES)
 
 export const USAGE = `Usage:
-  pnpm create:krpre --mode <朝|夕> --title <title> --author <author> --content <lines> --dateid <YYYYMMDD|YYYY-MM-DD> [--image <url>]
+  pnpm create:krpre --mode <朝|夕> --title <title> --author <author> --content <lines> --dateid <YYYYMMDD|YYYY-MM-DD> [--image <url>] [--side <left|right>] [--color <#RRGGBB>]
 
 Options:
   -m, --mode     Card mode: 朝 or 夕 (required)
@@ -31,6 +33,8 @@ Options:
   -c, --content  Poem lines: delimited string, JSON array, or repeated -c flags (required)
   -d, --dateid   Target date as YYYYMMDD or YYYY-MM-DD, e.g. 20261214 (required)
   -i, --image    Optional background image URL
+  -s, --side     Optional label alignment on iOS Kr card: left or right (default: right)
+      --color    Optional Home page hex background color, e.g. #EEE6D4
   -h, --help     Show this help message
 
 Examples:
@@ -96,6 +100,8 @@ export function parseCreateKrPreArgs(argv: string[]): ParseCreateKrPreResult {
       content: { type: 'string', short: 'c', multiple: true },
       dateid: { type: 'string', short: 'd' },
       image: { type: 'string', short: 'i' },
+      side: { type: 'string', short: 's' },
+      color: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
     allowPositionals: false,
@@ -132,6 +138,23 @@ export function parseCreateKrPreArgs(argv: string[]): ParseCreateKrPreResult {
   const dateid = parseDateId(values.dateid)
 
   const image = values.image?.trim() || undefined
+  let side: KrSide | undefined
+  if (values.side !== undefined) {
+    const normalizedSide = values.side.trim().toLowerCase()
+    if (!VALID_SIDES.has(normalizedSide)) {
+      throw new Error(`Invalid --side "${values.side}". Expected "left" or "right".`)
+    }
+    side = normalizedSide as KrSide
+  }
+
+  let color: string | undefined
+  if (values.color !== undefined) {
+    const normalizedColor = normalizeHexColor(values.color)
+    if (normalizedColor === null) {
+      throw new Error(`Invalid --color "${values.color}". Expected a 6-digit hex color like #EEE6D4.`)
+    }
+    color = normalizedColor
+  }
 
   return {
     help: false,
@@ -142,6 +165,8 @@ export function parseCreateKrPreArgs(argv: string[]): ParseCreateKrPreResult {
       content,
       dateid,
       ...(image ? { image } : {}),
+      ...(side ? { side } : {}),
+      ...(color ? { color } : {}),
     },
   }
 }

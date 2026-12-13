@@ -4,7 +4,16 @@ import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', '.pnpm-store/**', '.smoke/**', '.tmp-src/**'],
+    ignores: [
+      '**/dist/**',
+      '**/.next/**',
+      '**/out/**',
+      '**/node_modules/**',
+      '.pnpm-store/**',
+      '.smoke/**',
+      '.tmp-src/**',
+      'apps/admin/next-env.d.ts',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -12,6 +21,7 @@ export default tseslint.config(
     languageOptions: {
       globals: {
         ...globals.node,
+        ...globals.browser,
       },
     },
     rules: {

@@ -17,14 +17,14 @@
  * environment are honoured. `mongoimport` (MongoDB Database Tools) must be
  * installed; a missing binary produces a clear error instead of a stack trace.
  */
-import '@/server/env'
+import '@swing/core/env'
 import { execFile } from 'node:child_process'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { config } from '@/server/config'
-import { fileExists } from '@/server/utils/fs'
-import t2s from '@/server/utils/t2s'
+import { config } from '@swing/core/config'
+import { fileExists } from '@swing/core/utils/fs'
+import t2s from '@swing/core/utils/t2s'
 
 const execFileAsync = promisify(execFile)
 const COLLECTION = 'poetry_github'

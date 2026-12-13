@@ -12,10 +12,10 @@
  *
  * The in-file match/answer arrays below are copied verbatim from the original.
  */
-import '@/server/env'
-import { connectDB, disconnectDB } from '@/server/db'
-import { PickupMatch, type PickupQuestion } from '@/server/models'
-import { PoetryService } from '@/server/services'
+import '@swing/core/env'
+import { connectDB, disconnectDB } from '@swing/core/db'
+import { PickupMatch, type PickupQuestion } from '@swing/core/models'
+import { PoetryService } from '@swing/core/services'
 
 interface PickupSourceQuestion {
   a: string

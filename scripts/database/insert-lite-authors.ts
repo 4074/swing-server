@@ -15,10 +15,10 @@
  *    (`refresh = 0` just meant "read from cache if present"), the rewritten
  *    service has `refresh = false` as default.
  */
-import '@/server/env'
-import { connectDB, disconnectDB } from '@/server/db'
-import { AuthorLite } from '@/server/models'
-import { AuthorService, PoetryService } from '@/server/services'
+import '@swing/core/env'
+import { connectDB, disconnectDB } from '@swing/core/db'
+import { AuthorLite } from '@swing/core/models'
+import { AuthorService, PoetryService } from '@swing/core/services'
 
 const MAX_AUTHORS = 2000
 

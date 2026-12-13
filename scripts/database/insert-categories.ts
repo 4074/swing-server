@@ -6,10 +6,10 @@
  * The rewrite uses the already ported seed array from
  * `src/server/data/category.ts` and awaits both operations.
  */
-import '@/server/env'
-import { categorySeed } from '@/server/data/category'
-import { connectDB, disconnectDB } from '@/server/db'
-import { Category } from '@/server/models'
+import '@swing/core/env'
+import { categorySeed } from '@swing/core/data/category'
+import { connectDB, disconnectDB } from '@swing/core/db'
+import { Category } from '@swing/core/models'
 
 async function main(): Promise<void> {
   await connectDB()

@@ -10,9 +10,9 @@
  * The service is idempotent: it skips users that already exist (id 100) and
  * inserts the demo accounts below ids 100+ when they are missing.
  */
-import '@/server/env'
-import { connectDB, disconnectDB } from '@/server/db'
-import { FakeService } from '@/server/services'
+import '@swing/core/env'
+import { connectDB, disconnectDB } from '@swing/core/db'
+import { FakeService } from '@swing/core/services'
 
 async function main(): Promise<void> {
   await connectDB()

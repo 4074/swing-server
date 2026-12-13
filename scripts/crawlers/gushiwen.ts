@@ -20,14 +20,14 @@
  * through `tryReadJsonData` so a missing `DATA_DIR/gushiwen` checkout produces
  * a clear message instead of crashing at import time.
  */
-import '@/server/env'
+import '@swing/core/env'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { load, type CheerioAPI } from 'cheerio'
 import pinyin from 'pinyin'
-import { config } from '@/server/config'
-import { tryReadJsonData } from '@/server/utils/fs'
-import Utils from '@/server/utils/utils'
+import { config } from '@swing/core/config'
+import { tryReadJsonData } from '@swing/core/utils/fs'
+import Utils from '@swing/core/utils/utils'
 import { fetchText, isDirectExecution } from './lib'
 
 /** `https://so.gushiwen.org` */

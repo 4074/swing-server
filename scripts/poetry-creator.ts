@@ -18,12 +18,12 @@
  *
  * The `create()` default export is kept for programmatic use.
  */
-import '@/server/env'
+import '@swing/core/env'
 import { exec } from 'node:child_process'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { config } from '@/server/config'
-import { fileExists } from '@/server/utils/fs'
+import { config } from '@swing/core/config'
+import { fileExists } from '@swing/core/utils/fs'
 
 const execAsync = promisify(exec)
 

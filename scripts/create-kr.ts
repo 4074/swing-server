@@ -7,13 +7,13 @@
  *   pnpm create:kr --mode 夕 --dateid 20261214
  *   pnpm create:kr -m 朝 -d 2026-12-15
  */
-import '@/server/env'
+import '@swing/core/env'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import moment from 'moment'
-import { connectDB, disconnectDB } from '@/server/db'
-import { HomeService } from '@/server/services'
+import { connectDB, disconnectDB } from '@swing/core/db'
+import { HomeService } from '@swing/core/services'
 
 const VALID_MODES = new Set(['朝', '夕'])
 

@@ -18,12 +18,12 @@
  * exported `insert(name)`; this port keeps the default export and awaits the
  * imports sequentially, validating that all three files exist first.
  */
-import '@/server/env'
+import '@swing/core/env'
 import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { config } from '@/server/config'
-import { fileExists } from '@/server/utils/fs'
+import { config } from '@swing/core/config'
+import { fileExists } from '@swing/core/utils/fs'
 
 const execFileAsync = promisify(execFile)
 

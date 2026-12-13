@@ -11,16 +11,16 @@
  * (`src/server/schedule/index.ts`) and is also runnable standalone through
  * `pnpm crawl:weibo`.
  */
-import '@/server/env'
+import '@swing/core/env'
 import sharp from 'sharp'
 import type { HydratedDocument } from 'mongoose'
-import type { ImageSize, Post, Poetry, Publisher, CrawlerTarget } from '@/server/models'
-import { CrawlerStatus, CrawlerTarget as CrawlerTargetModel, Post as PostModel, Poetry as PoetryModel, Publisher as PublisherModel } from '@/server/models'
-import { PostService } from '@/server/services'
-import { config } from '@/server/config'
-import { connectDB, disconnectDB } from '@/server/db'
-import Utils from '@/server/utils/utils'
-import log from '@/server/utils/logger'
+import type { ImageSize, Post, Poetry, Publisher, CrawlerTarget } from '@swing/core/models'
+import { CrawlerStatus, CrawlerTarget as CrawlerTargetModel, Post as PostModel, Poetry as PoetryModel, Publisher as PublisherModel } from '@swing/core/models'
+import { PostService } from '@swing/core/services'
+import { config } from '@swing/core/config'
+import { connectDB, disconnectDB } from '@swing/core/db'
+import Utils from '@swing/core/utils/utils'
+import log from '@swing/core/utils/logger'
 import {
   HttpError,
   MOBILE_USER_AGENT,

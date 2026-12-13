@@ -1,4 +1,4 @@
-import '@/server/env'
+import '@swing/core/env'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 

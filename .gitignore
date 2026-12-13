@@ -1,6 +1,9 @@
 node_modules/
 build/
 dist/
+.next/
+out/
+apps/admin/next-env.d.ts
 
 # package manager local state (kept inside the workspace because of sandboxing)
 .pnpm-store/

@@ -21,15 +21,15 @@
  * and inserted staggered 10000-document chunks through `setTimeout`; this port
  * awaits `deleteMany` + sequential `insertMany` batches (same chunk size).
  */
-import '@/server/env'
+import '@swing/core/env'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pinyin } from 'pinyin'
-import { config } from '@/server/config'
-import { connectDB, disconnectDB } from '@/server/db'
-import { Author, Poetry } from '@/server/models'
-import { fileExists } from '@/server/utils/fs'
-import t2s from '@/server/utils/t2s'
+import { config } from '@swing/core/config'
+import { connectDB, disconnectDB } from '@swing/core/db'
+import { Author, Poetry } from '@swing/core/models'
+import { fileExists } from '@swing/core/utils/fs'
+import t2s from '@swing/core/utils/t2s'
 
 const CHUNK_SIZE = 10000
 

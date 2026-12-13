@@ -16,9 +16,9 @@
  * `src/server/config.ts` loads `.env.local` / `.env` itself, so no explicit
  * `loadEnv()` call is needed here.
  */
-import '@/server/env'
-import { connectDB, disconnectDB } from '@/server/db'
-import schedule from '@/server/schedule'
+import '@swing/core/env'
+import { connectDB, disconnectDB } from '@swing/core/db'
+import schedule from '@swing/api/schedule'
 
 let shuttingDown = false
 
