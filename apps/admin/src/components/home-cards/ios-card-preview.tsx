@@ -174,7 +174,7 @@ function HomeCardKrPreview({ data }: { data: Record<string, unknown> }) {
           <VerticalChars
             key={idx}
             text={line}
-            className="font-serif text-[23px] text-stone-900 tracking-wide"
+            className="font-kr text-[23px] text-stone-900 tracking-wide"
           />
         ))}
       </div>
@@ -186,11 +186,11 @@ function HomeCardKrPreview({ data }: { data: Record<string, unknown> }) {
             authorOnLeft ? 'left-7' : 'right-7'
           }`}
         >
-          <div className="mb-2.5 flex flex-col items-center font-serif text-[15px] leading-[1.05] text-stone-800/55">
+          <div className="mb-2.5 flex flex-col items-center font-kr text-[15px] leading-[1.05] text-stone-800/55">
             <span>|</span>
             <span>|</span>
           </div>
-          <VerticalChars text={author} className="font-serif text-[17px] text-stone-900" />
+          <VerticalChars text={author} className="font-kr text-[17px] text-stone-900" />
         </div>
       ) : null}
     </div>

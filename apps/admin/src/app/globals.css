@@ -3,6 +3,14 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@font-face {
+  font-family: "FZFangSong-Z02";
+  src: url("/fonts/FZFangSong-Z02_Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --background: oklch(0.985 0.002 75);
   --foreground: oklch(0.205 0.006 55);
@@ -52,6 +60,7 @@
   --radius-xl: calc(var(--radius) + 4px);
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
   --font-serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+  --font-kr: "FZFangSong-Z02", "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
 }
 
 @layer base {

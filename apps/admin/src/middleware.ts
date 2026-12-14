@@ -9,7 +9,7 @@ export async function middleware(request: NextRequest) {
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/favicon') ||
-    pathname.match(/\.(ico|png|jpg|jpeg|svg|css|js|woff2?)$/)
+    pathname.match(/\.(ico|png|jpg|jpeg|svg|css|js|woff2?|otf|ttf)$/)
   ) {
     return NextResponse.next()
   }
