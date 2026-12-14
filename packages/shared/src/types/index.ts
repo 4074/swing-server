@@ -1,5 +1,3 @@
-import type { KrSide } from '../constants'
-
 export interface ApiEnvelope<T = unknown> {
   status: boolean
   message: string
@@ -29,32 +27,17 @@ export interface AdminDashboardStats {
   totalPosts: number
   publishedPosts: number
   pendingModifies: number
-  scheduledKrPres: number
+  scheduledHomeCards: number
   onlineHomeCards: number
-}
-
-export interface HomeKrPreDTO {
-  _id: string
-  id: number
-  mode: string
-  title: string
-  author: string
-  content: string[]
-  dateid: number
-  image?: string
-  side: KrSide
-  color?: string
-  status: number
-  createAt: string | null
-  updateAt: string | null
 }
 
 export interface HomeCardDTO {
   _id: string
-  id: number
   type: string
   data: Record<string, unknown>
   status: number
+  publishAt: string
+  publishAtMs: number
   createAt: string | null
   updateAt: string | null
 }

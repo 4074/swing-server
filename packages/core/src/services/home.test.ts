@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it, mock } from 'node:test'
-import { HomeCard, HomeKrPre, Poetry } from '../models'
+import { computeKrPublishAt } from '@swing/shared'
+import { HomeCard, Poetry, UserReadHistory } from '../models'
 import { parseCreateKrArgs } from '../../../../scripts/create-kr'
-import { parseCreateKrPreArgs } from '../../../../scripts/create-kr-pre'
-import { createKrFromPre, createKrPre, list } from './home'
+import { createKr, createReadRank, ensureScheduledKr, list } from './home'
 
 const SAMPLE_IMAGE_URL = 'https://example.com/kr/sample.jpg'
 
-function makeCardDoc(card: { id: number; type: string; data: Record<string, unknown> }) {
+function makeCardDoc(card: {
+  _id: string
+  type: string
+  publishAt: Date
+  data: Record<string, unknown>
+}) {
   return {
     ...card,
     toObject: () => ({
@@ -22,47 +27,110 @@ describe('HomeService.list', () => {
     mock.restoreAll()
   })
 
-  it('returns stored kr card data without injecting a hardcoded image', async () => {
+  it('filters by publishAt <= now and returns _id string and publishAt ms timestamp', async () => {
+    const now = new Date('2026-12-14T10:00:00.000Z')
+    const pub1 = new Date('2026-12-14T09:15:00.000Z')
+    const pub2 = new Date('2026-12-13T21:15:00.000Z')
+
     const cards = [
       makeCardDoc({
-        id: 10,
+        _id: 'card-a',
         type: 'kr',
+        publishAt: pub1,
         data: {
-          id: 'p1',
+          mode: '夕',
           title: '五时一刻·夕',
+          description: '丙午年十一月初六',
           author: '李白',
-          content: ['床前明月光'],
-          image: SAMPLE_IMAGE_URL,
+          content: ['床前明月光', '疑是地上霜'],
         },
       }),
       makeCardDoc({
-        id: 8,
+        _id: 'card-b',
         type: 'kr',
-        data: { id: 'p2', title: '五时一刻·朝', author: '杜甫', content: ['春望'] },
+        publishAt: pub2,
+        data: {
+          mode: '朝',
+          title: '五时一刻·朝',
+          description: '丙午年十一月初六',
+          author: '李白',
+          content: ['举头望明月', '低头思故乡'],
+          image: SAMPLE_IMAGE_URL,
+          side: 'left',
+          color: '#EEE6D4',
+        },
       }),
     ]
 
-    mock.method(HomeCard, 'find', () => ({
-      sort: () => ({
-        limit: async () => cards,
-      }),
-    }))
+    let capturedFilter: Record<string, unknown> | undefined
+    mock.method(HomeCard, 'find', (filter: Record<string, unknown>) => {
+      capturedFilter = filter
+      return {
+        sort: () => ({
+          limit: async () => cards,
+        }),
+      }
+    })
 
-    const result = await list()
-
+    const result = await list({ now })
+    assert.deepEqual(capturedFilter, { status: 1, publishAt: { $lte: now } })
     assert.equal(result.length, 2)
-    assert.equal(result[0]?.data.image, SAMPLE_IMAGE_URL)
-    assert.equal(result[1]?.data.image, undefined)
+    assert.equal(result[0]._id, 'card-a')
+    assert.equal(result[0].publishAt, pub1.getTime())
+    assert.equal(result[0].data.image, undefined)
+    assert.equal(result[1]._id, 'card-b')
+    assert.equal(result[1].publishAt, pub2.getTime())
+    assert.equal(result[1].data.image, SAMPLE_IMAGE_URL)
+    assert.equal(result[1].data.side, 'left')
+    assert.equal(result[1].data.color, '#EEE6D4')
+  })
+
+  it('supports before and after publishAt cursors bounded by now', async () => {
+    const now = new Date('2026-12-14T10:00:00.000Z')
+    const cursorMs = new Date('2026-12-14T00:00:00.000Z').getTime()
+    const filters: Record<string, unknown>[] = []
+
+    mock.method(HomeCard, 'find', (filter: Record<string, unknown>) => {
+      filters.push(filter)
+      return {
+        sort: () => ({
+          limit: async () => [],
+          then: (resolve: (val: unknown[]) => void) => resolve([]),
+        }),
+      }
+    })
+
+    await list({ after: cursorMs, now })
+    await list({ before: cursorMs, now })
+
+    assert.deepEqual(filters[0], {
+      status: 1,
+      publishAt: { $lt: new Date(cursorMs), $lte: now },
+    })
+    assert.deepEqual(filters[1], {
+      status: 1,
+      publishAt: { $gt: new Date(cursorMs), $lte: now },
+    })
   })
 })
 
-describe('HomeService.createKrPre & create:krpre CLI parsing', () => {
+describe('HomeService.createKr & create:kr CLI parsing', () => {
   afterEach(() => {
     mock.restoreAll()
   })
 
-  it('parses delimited content, YYYY-MM-DD dateid, and optional image URL', () => {
-    const parsed = parseCreateKrPreArgs([
+  it('defaults mode and dateid from UTC+8 time for auto mode', () => {
+    const morning = parseCreateKrArgs([], new Date('2026-12-14T01:00:00Z'))
+    assert.deepEqual(morning, { help: false, auto: true, mode: '朝', dateid: 20261214 })
+
+    const evening = parseCreateKrArgs([], new Date('2026-12-14T10:00:00Z'))
+    assert.deepEqual(evening, { help: false, auto: true, mode: '夕', dateid: 20261214 })
+  })
+
+  it('parses manual kr card arguments including future dateid, image, side, and color', () => {
+    assert.deepEqual(parseCreateKrArgs(['--help']), { help: true })
+
+    const parsed = parseCreateKrArgs([
       '--mode',
       '夕',
       '--title',
@@ -70,156 +138,36 @@ describe('HomeService.createKrPre & create:krpre CLI parsing', () => {
       '--author',
       '李白',
       '--content',
-      '床前明月光，疑是地上霜，举头望明月，低头思故乡',
+      '床前明月光，疑是地上霜',
       '--dateid',
-      '2026-12-14',
+      '2026-12-20',
       '--image',
       SAMPLE_IMAGE_URL,
-    ])
-
-    assert.equal(parsed.help, false)
-    if (!parsed.help) {
-      assert.deepEqual(parsed.params, {
-        mode: '夕',
-        title: '静夜思',
-        author: '李白',
-        content: ['床前明月光', '疑是地上霜', '举头望明月', '低头思故乡'],
-        dateid: 20261214,
-        image: SAMPLE_IMAGE_URL,
-      })
-    }
-  })
-
-  it('parses repeated --content flags and JSON array content', () => {
-    const repeated = parseCreateKrPreArgs([
-      '-m',
-      '朝',
-      '-t',
-      '春晓',
-      '-a',
-      '孟浩然',
-      '-c',
-      '春眠不觉晓',
-      '-c',
-      '处处闻啼鸟',
-      '-d',
-      '20261215',
-    ])
-    assert.equal(repeated.help, false)
-    if (!repeated.help) {
-      assert.deepEqual(repeated.params.content, ['春眠不觉晓', '处处闻啼鸟'])
-      assert.equal(repeated.params.image, undefined)
-    }
-
-    const jsonArray = parseCreateKrPreArgs([
-      '--',
-      '--mode',
-      '夕',
-      '--title',
-      '静夜思',
-      '--author',
-      '李白',
-      '--content',
-      '["床前明月光","疑是地上霜"]',
-      '--dateid',
-      '20261215',
-    ])
-    assert.equal(jsonArray.help, false)
-    if (!jsonArray.help) {
-      assert.deepEqual(jsonArray.params.content, ['床前明月光', '疑是地上霜'])
-    }
-  })
-
-  it('supports --help and rejects invalid mode or dateid', () => {
-    assert.deepEqual(parseCreateKrPreArgs(['--help']), { help: true })
-
-    assert.throws(
-      () =>
-        parseCreateKrPreArgs([
-          '-m',
-          '午',
-          '-t',
-          '静夜思',
-          '-a',
-          '李白',
-          '-c',
-          '床前明月光',
-          '-d',
-          '20261214',
-        ]),
-      /mode/
-    )
-
-    assert.throws(
-      () =>
-        parseCreateKrPreArgs([
-          '-m',
-          '夕',
-          '-t',
-          '静夜思',
-          '-a',
-          '李白',
-          '-c',
-          '床前明月光',
-          '-d',
-          '20260230',
-        ]),
-      /dateid/
-    )
-  })
-
-  it('persists optional image when creating HomeKrPre', async () => {
-    let createdPayload: Record<string, unknown> | undefined
-    mock.method(HomeKrPre, 'create', async (payload: Record<string, unknown>) => {
-      createdPayload = payload
-      return { id: 1, ...payload }
-    })
-
-    await createKrPre({
-      mode: '夕',
-      title: '静夜思',
-      author: '李白',
-      content: ['床前明月光', '疑是地上霜'],
-      dateid: 20261214,
-      image: SAMPLE_IMAGE_URL,
-    })
-
-    assert.deepEqual(createdPayload, {
-      mode: '夕',
-      title: '静夜思',
-      author: '李白',
-      content: ['床前明月光', '疑是地上霜'],
-      dateid: 20261214,
-      image: SAMPLE_IMAGE_URL,
-    })
-  })
-
-  it('parses and validates --side and persists side on HomeKrPre', async () => {
-    const parsed = parseCreateKrPreArgs([
-      '-m',
-      '朝',
-      '-t',
-      '春晓',
-      '-a',
-      '孟浩然',
-      '-c',
-      '春眠不觉晓',
-      '-d',
-      '20261215',
       '--side',
       'left',
       '--color',
       'eee6d4',
     ])
+
     assert.equal(parsed.help, false)
-    if (!parsed.help) {
-      assert.equal(parsed.params.side, 'left')
-      assert.equal(parsed.params.color, '#EEE6D4')
+    if (!parsed.help && !parsed.auto) {
+      assert.deepEqual(parsed.params, {
+        mode: '夕',
+        title: '静夜思',
+        author: '李白',
+        content: ['床前明月光', '疑是地上霜'],
+        dateid: 20261220,
+        image: SAMPLE_IMAGE_URL,
+        side: 'left',
+        color: '#EEE6D4',
+      })
     }
 
+    assert.throws(() => parseCreateKrArgs(['--mode', '午']), /mode/)
+    assert.throws(() => parseCreateKrArgs(['--dateid', '20260230']), /dateid/)
     assert.throws(
       () =>
-        parseCreateKrPreArgs([
+        parseCreateKrArgs([
           '-m',
           '朝',
           '-t',
@@ -228,17 +176,14 @@ describe('HomeService.createKrPre & create:krpre CLI parsing', () => {
           '孟浩然',
           '-c',
           '春眠不觉晓',
-          '-d',
-          '20261215',
           '--side',
           'center',
         ]),
       /side/
     )
-
     assert.throws(
       () =>
-        parseCreateKrPreArgs([
+        parseCreateKrArgs([
           '-m',
           '朝',
           '-t',
@@ -247,73 +192,14 @@ describe('HomeService.createKrPre & create:krpre CLI parsing', () => {
           '孟浩然',
           '-c',
           '春眠不觉晓',
-          '-d',
-          '20261215',
           '--color',
-          'not-a-color',
+          'invalid',
         ]),
       /color/
     )
-
-    let createdPayload: Record<string, unknown> | undefined
-    mock.method(HomeKrPre, 'create', async (payload: Record<string, unknown>) => {
-      createdPayload = payload
-      return { id: 2, ...payload }
-    })
-
-    await createKrPre({
-      mode: '朝',
-      title: '春晓',
-      author: '孟浩然',
-      content: ['春眠不觉晓'],
-      dateid: 20261215,
-      side: 'left',
-      color: '#EEE6D4',
-    })
-
-    assert.equal(createdPayload?.side, 'left')
-    assert.equal(createdPayload?.color, '#EEE6D4')
-  })
-})
-
-describe('HomeService.createKrFromPre & create:kr CLI parsing', () => {
-  afterEach(() => {
-    mock.restoreAll()
   })
 
-  it('defaults mode and dateid from UTC+8 time when omitted', () => {
-    const morning = parseCreateKrArgs([], new Date('2026-12-14T01:00:00Z')) // 09:00 UTC+8
-    assert.deepEqual(morning, { help: false, mode: '朝', dateid: 20261214 })
-
-    const evening = parseCreateKrArgs([], new Date('2026-12-14T10:00:00Z')) // 18:00 UTC+8
-    assert.deepEqual(evening, { help: false, mode: '夕', dateid: 20261214 })
-  })
-
-  it('parses explicit --mode, --dateid, and --help and validates inputs', () => {
-    assert.deepEqual(parseCreateKrArgs(['--help']), { help: true })
-    assert.deepEqual(parseCreateKrArgs(['--', '-m', '朝', '-d', '2026-12-15']), {
-      help: false,
-      mode: '朝',
-      dateid: 20261215,
-    })
-
-    assert.throws(() => parseCreateKrArgs(['--mode', '午']), /mode/)
-    assert.throws(() => parseCreateKrArgs(['--dateid', '20260230']), /dateid/)
-  })
-
-  it('creates a kr HomeCard from matching HomeKrPre including optional image', async () => {
-    mock.method(HomeKrPre, 'findOne', async () => ({
-      toObject: () => ({
-        mode: '夕',
-        title: '静夜思',
-        author: '李白',
-        content: ['床前明月光', '疑是地上霜'],
-        dateid: 20261214,
-        image: SAMPLE_IMAGE_URL,
-        side: 'left',
-        color: '#EEE6D4',
-      }),
-    }))
+  it('creates a scheduled kr HomeCard with publishAt computed from dateid + mode', async () => {
     mock.method(Poetry, 'findOne', async () => ({ _id: 'poetry-123' }))
 
     let createdCard: Record<string, unknown> | undefined
@@ -322,11 +208,26 @@ describe('HomeService.createKrFromPre & create:kr CLI parsing', () => {
       return payload
     })
 
-    await createKrFromPre('夕', 20261214)
+    await createKr({
+      mode: '夕',
+      title: '静夜思',
+      author: '李白',
+      content: ['床前明月光', '疑是地上霜'],
+      dateid: 20261220,
+      image: SAMPLE_IMAGE_URL,
+      side: 'left',
+      color: '#EEE6D4',
+    })
 
     assert.equal(createdCard?.type, 'kr')
+    assert.equal(
+      (createdCard?.publishAt as Date).getTime(),
+      computeKrPublishAt(20261220, '夕').getTime()
+    )
     const data = createdCard?.data as Record<string, unknown>
     assert.equal(data.id, 'poetry-123')
+    assert.equal(data.dateid, 20261220)
+    assert.equal(data.poetryTitle, '静夜思')
     assert.equal(data.mode, '夕')
     assert.equal(data.title, '五时一刻·夕')
     assert.equal(data.author, '李白')
@@ -334,5 +235,49 @@ describe('HomeService.createKrFromPre & create:kr CLI parsing', () => {
     assert.equal(data.image, SAMPLE_IMAGE_URL)
     assert.equal(data.side, 'left')
     assert.equal(data.color, '#EEE6D4')
+  })
+
+  it('ensureScheduledKr reuses an already-scheduled HomeCard for the same (mode, dateid)', async () => {
+    const existing = { _id: 'existing-kr', type: 'kr', data: { mode: '朝', dateid: 20261220 } }
+    mock.method(HomeCard, 'findOne', async () => existing)
+
+    let created = false
+    mock.method(HomeCard, 'create', async () => {
+      created = true
+      return {}
+    })
+
+    const res = await ensureScheduledKr('朝', 20261220)
+    assert.equal(res, existing)
+    assert.equal(created, false)
+  })
+})
+
+describe('HomeService.createReadRank', () => {
+  afterEach(() => {
+    mock.restoreAll()
+  })
+
+  it('skips creating a HomeCard when there is no read history', async () => {
+    const queryChain = {
+      where: () => queryChain,
+      lte: () => queryChain,
+      gte: async () => [],
+    }
+    mock.method(
+      UserReadHistory,
+      'find',
+      () => queryChain as unknown as ReturnType<typeof UserReadHistory.find>
+    )
+
+    let createCalled = false
+    mock.method(HomeCard, 'create', async () => {
+      createCalled = true
+      return {}
+    })
+
+    const res = await createReadRank()
+    assert.equal(res, undefined)
+    assert.equal(createCalled, false)
   })
 })

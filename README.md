@@ -48,7 +48,7 @@ pnpm typecheck                     # 全仓 TypeScript 校验（shared / core / 
 pnpm lint                          # ESLint 检查
 pnpm test                          # 单元测试与 Hono 路由集成测试
 pnpm scheduler                     # 独立运行定时任务进程
-pnpm create:kr / create:krpre      # 五时一刻 CLI
+pnpm create:kr                     # 五时一刻 CLI（自动补齐或手动定时创建）
 pnpm db:*                          # 数据导入脚本
 ```
 

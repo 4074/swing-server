@@ -29,7 +29,7 @@ async function createKr(mode: string): Promise<void> {
   const startedAt = Date.now()
   const date = moment().utcOffset(8)
   const dateid = date.year() * 10000 + (date.month() + 1) * 100 + date.date()
-  const result = await HomeService.createKrFromPre(mode, dateid)
+  const result = await HomeService.ensureScheduledKr(mode, dateid)
 
   const url = 'schedule/createKr'
   await log(url, Date.now() - startedAt, url, { params: { mode, dateid }, result }, result ? 'info' : 'error')

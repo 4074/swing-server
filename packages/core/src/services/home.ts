@@ -1,11 +1,14 @@
 import moment from 'moment'
-import { type KrSide } from '@swing/shared'
+import {
+  computeKrPublishAt,
+  getTodayDateId,
+  type KrSide,
+} from '@swing/shared'
 import Lunar from '../utils/lunar'
 import { type Types } from 'mongoose'
 import {
   Author,
   HomeCard,
-  HomeKrPre,
   Poetry,
   Post,
   Publisher,
@@ -18,8 +21,12 @@ import * as PoetryService from './poetry'
 
 export interface HomeListParams {
   uid?: number
-  afterId?: number
-  beforeId?: number
+  /** Load cards older than this `publishAt` timestamp (ms). */
+  after?: number
+  /** Load cards newer than this `publishAt` timestamp (ms), up to `now`. */
+  before?: number
+  /** Override current timestamp (useful for testing). */
+  now?: Date
 }
 
 export interface HomeKrParams {
@@ -28,20 +35,13 @@ export interface HomeKrParams {
   title: string
   content: string[]
   pid?: Types.ObjectId | string
+  dateid?: number
+  publishAt?: Date
+  description?: string
   image?: string
   side?: KrSide
   color?: string
-}
-
-export interface HomeKrPreParams {
-  mode: string
-  author: string
-  title: string
-  content: string[]
-  dateid: number
-  image?: string
-  side?: KrSide
-  color?: string
+  status?: number
 }
 
 interface ReadRankItem {
@@ -58,24 +58,81 @@ interface ReadRankData {
   data: ReadRankItem[]
 }
 
+/**
+ * Compute the Chinese lunar date + 24 solar term + festival description for a
+ * given UTC Date (evaluated in UTC+8).
+ */
+export function buildLunarDescription(targetDate: Date = new Date()): string {
+  // Shift to UTC+8 calendar day so Lunar & Utils.getTerm use China local date
+  // consistently regardless of the server's local timezone.
+  const cst = moment(targetDate).utcOffset(8)
+  const localDay = new Date(cst.year(), cst.month(), cst.date(), cst.hour(), cst.minute())
+  const desc = [Lunar.format(Lunar.solarToLunar(localDay), 'TMd')]
+
+  const term = Utils.getTerm(localDay)
+  if (term) desc.push(term)
+
+  if (desc[0].indexOf('五月初五') >= 0) {
+    desc.push('端午')
+  } else if (desc[0].indexOf('七月初七') >= 0) {
+    desc.push('七夕')
+  } else if (desc[0].indexOf('八月十五') >= 0) {
+    desc.push('中秋')
+  } else if (desc[0].indexOf('九月初九') >= 0) {
+    desc.push('重阳')
+  } else if (desc[0].indexOf('腊月初八') >= 0) {
+    desc.push('腊八')
+  } else if (desc[0].indexOf('腊月') >= 0) {
+    const next = Lunar.format(
+      Lunar.solarToLunar(new Date(localDay.getTime() + 3600 * 1000 * 24)),
+      'TMd'
+    )
+    if (next.indexOf('正月初一') >= 0) {
+      desc.push('除夕')
+    }
+  }
+
+  return desc.join(' ')
+}
+
 export async function list(params: HomeListParams = {}, refresh = false) {
   void refresh
   const limit = 15
+  const now = params.now ?? new Date()
+
   let list
-  if (params.afterId) {
-    list = await HomeCard.find({ status: 1, id: { $lt: params.afterId } })
-      .sort({ id: -1 })
+  if (params.after) {
+    list = await HomeCard.find({
+      status: 1,
+      publishAt: { $lt: new Date(params.after), $lte: now },
+    })
+      .sort({ publishAt: -1, _id: -1 })
       .limit(limit)
-  } else if (params.beforeId) {
-    list = await HomeCard.find({ status: 1, id: { $gt: params.beforeId } }).sort({ id: -1 })
+  } else if (params.before) {
+    list = await HomeCard.find({
+      status: 1,
+      publishAt: { $gt: new Date(params.before), $lte: now },
+    }).sort({ publishAt: -1, _id: -1 })
   } else {
-    list = await HomeCard.find({ status: 1 }).sort({ id: -1 }).limit(limit)
+    list = await HomeCard.find({
+      status: 1,
+      publishAt: { $lte: now },
+    })
+      .sort({ publishAt: -1, _id: -1 })
+      .limit(limit)
   }
 
   const result: HomeCardData[] = []
 
   for (const a of list) {
     const item = a.toObject() as unknown as HomeCardData
+    item._id = String(item._id)
+    const pubDate = item.publishAt
+      ? new Date(item.publishAt)
+      : item.createAt
+        ? new Date(item.createAt)
+        : now
+    item.publishAt = pubDate.getTime()
 
     if (item.type === 'readRank') {
       if (item.data.data && item.data.data.length) {
@@ -139,33 +196,12 @@ export async function list(params: HomeListParams = {}, refresh = false) {
 }
 
 export async function createKr(params: HomeKrParams) {
-  const now = new Date()
-  const desc = [Lunar.format(Lunar.solarToLunar(now), 'TMd')]
+  const publishAt =
+    params.publishAt ??
+    (params.dateid ? computeKrPublishAt(params.dateid, params.mode) : new Date())
+  const dateid = params.dateid ?? getTodayDateId(8, publishAt)
+  const description = params.description?.trim() || buildLunarDescription(publishAt)
 
-  const term = Utils.getTerm(now)
-  if (term) desc.push(term)
-
-  if (desc[0].indexOf('五月初五') >= 0) {
-    desc.push('端午')
-  } else if (desc[0].indexOf('七月初七') >= 0) {
-    desc.push('七夕')
-  } else if (desc[0].indexOf('八月十五') >= 0) {
-    desc.push('中秋')
-  } else if (desc[0].indexOf('九月初九') >= 0) {
-    desc.push('重阳')
-  } else if (desc[0].indexOf('腊月初八') >= 0) {
-    desc.push('腊八')
-  } else if (desc[0].indexOf('腊月') >= 0) {
-    const next = Lunar.format(
-      Lunar.solarToLunar(new Date(now.getTime() + 3600 * 1000 * 24)),
-      'TMd'
-    )
-    if (next.indexOf('正月初一') >= 0) {
-      desc.push('除夕')
-    }
-  }
-
-  console.log(params)
   let poetry
   if (params.pid) {
     poetry = await Poetry.findOne({ _id: params.pid })
@@ -177,11 +213,12 @@ export async function createKr(params: HomeKrParams) {
   }
 
   const data = {
-    // The original dereferenced the (possibly missing) poetry as well.
     id: poetry!._id,
     mode: params.mode,
+    dateid,
+    poetryTitle: params.title,
     title: '五时一刻·' + params.mode,
-    description: desc.join(' '),
+    description,
     author: params.author,
     content: params.content,
     ...(params.image ? { image: params.image } : {}),
@@ -192,35 +229,51 @@ export async function createKr(params: HomeKrParams) {
   return HomeCard.create({
     type: 'kr',
     data,
+    status: params.status ?? 1,
+    publishAt,
   })
 }
 
-export async function createKrFromPre(mode?: string, dateid?: number) {
-  let pre: HomeKrParams | null | undefined
-  if (mode && dateid) {
-    const found = await HomeKrPre.findOne({ mode, dateid })
-    pre = found ? found.toObject() : undefined
+/**
+ * Ensure a "五时一刻" (`kr`) HomeCard exists for the given `(mode, dateid)`.
+ * If an admin already scheduled one for that slot, returns it without duplicating;
+ * otherwise picks a random poem automatically and creates it.
+ */
+export async function ensureScheduledKr(mode?: string, dateid?: number) {
+  const now = new Date()
+  const cst = moment(now).utcOffset(8)
+  const targetMode = mode || (cst.hour() > 12 ? '夕' : '朝')
+  const targetDateId = dateid || getTodayDateId(8, now)
+
+  const existing = await HomeCard.findOne({
+    type: 'kr',
+    'data.mode': targetMode,
+    'data.dateid': targetDateId,
+  })
+  if (existing) {
+    return existing
   }
-  if (!pre) {
-    pre = await getPreAuto()
-  }
-  if (pre) {
-    return createKr(pre)
-  }
+
+  const auto = await getPreAuto(targetMode)
+  if (!auto) return undefined
+
+  return createKr({
+    ...auto,
+    mode: targetMode,
+    dateid: targetDateId,
+    publishAt: now,
+  })
 }
 
-export async function getPreAuto(): Promise<HomeKrParams | undefined> {
+export async function getPreAuto(preferredMode?: string): Promise<HomeKrParams | undefined> {
   const authors = await Author.find({ count: { $gt: 1 }, desc: { $exists: true, $ne: '' } })
   const now = new Date()
-  const mode = now.getHours() > 12 ? '夕' : '朝'
+  const mode = preferredMode || (moment(now).utcOffset(8).hour() > 12 ? '夕' : '朝')
 
   let result: HomeKrParams | undefined
   while (!result) {
     const index = Math.floor(Math.random() * authors.length)
     const name = authors[index].name
-    // `genre` is not part of the ported Poetry schema (it was not in the
-    // original schema either): with `strictQuery: true` Mongoose strips it from
-    // the filter exactly like the original Mongoose 5 build did.
     const poetrys = await Poetry.find({
       author: name,
       genre: { $in: ['诗', '词'] },
@@ -247,21 +300,6 @@ export async function getPreAuto(): Promise<HomeKrParams | undefined> {
   return result
 }
 
-export async function createKrPre(params: HomeKrPreParams) {
-  const data = {
-    mode: params.mode,
-    title: params.title,
-    author: params.author,
-    dateid: params.dateid,
-    content: params.content,
-    ...(params.image ? { image: params.image } : {}),
-    ...(params.side ? { side: params.side } : {}),
-    ...(params.color ? { color: params.color } : {}),
-  }
-
-  return HomeKrPre.create(data)
-}
-
 export async function createReadRank(uid?: string | number) {
   const end = moment().utcOffset(8)
   const start = moment().utcOffset(8).add(-7, 'days')
@@ -269,6 +307,8 @@ export async function createReadRank(uid?: string | number) {
     .where('date')
     .lte(end.valueOf())
     .gte(start.valueOf())
+
+  if (!history.length) return
 
   const result: ReadRankData = {
     title: '阅读排行',
@@ -295,7 +335,7 @@ export async function createReadRank(uid?: string | number) {
   }
   rank = rank.sort((a, b) => (a.count >= b.count ? -1 : 1))
 
-  result.data = rank //.slice(0, 6)
+  result.data = rank
 
   if (uid && !result.data.find((i) => i.uid === uid)) {
     const currentIndex = rank.findIndex((i) => i.uid === uid)
@@ -318,9 +358,12 @@ export async function createReadRank(uid?: string | number) {
     result.data[i].minute = Math.round(result.data[i].minute / 60)
   }
 
+  if (!result.data.length) return
+
   return HomeCard.create({
     type: 'readRank',
     data: result,
+    publishAt: new Date(),
   })
 }
 
@@ -356,5 +399,6 @@ export async function createHotPost(hours: number) {
   return HomeCard.create({
     type: 'hotPost',
     data: result,
+    publishAt: new Date(),
   })
 }

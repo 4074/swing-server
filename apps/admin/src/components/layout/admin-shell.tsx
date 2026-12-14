@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
   { href: '/', label: '数据概览', icon: LayoutDashboard },
-  { href: '/home-cards', label: '五时一刻与卡片', icon: Sparkles },
+  { href: '/home-cards', label: '首页卡片管理', icon: Sparkles },
   { href: '/poetry-modifies', label: '诗词勘误审核', icon: FileEdit },
   { href: '/poetry', label: '诗词库管理', icon: Library },
   { href: '/posts', label: '社区内容审核', icon: MessageSquareText },

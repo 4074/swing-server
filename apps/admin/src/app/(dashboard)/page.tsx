@@ -7,7 +7,7 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react'
-import { formatDateId, formatDateTime, HOME_CARD_TYPE_LABELS } from '@swing/shared'
+import { formatDateTime, HOME_CARD_TYPE_LABELS } from '@swing/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function DashboardPage() {
   const overview = await AdminService.getDashboardOverview()
-  const { stats, pendingModifies, recentPosts, upcomingKrPres, recentCards } = overview
+  const { stats, pendingModifies, recentPosts, scheduledCards, recentCards } = overview
 
   const statCards = [
     {
@@ -29,9 +29,9 @@ export default async function DashboardPage() {
       highlight: stats.pendingModifies > 0,
     },
     {
-      label: '五时一刻排期 / 在线卡片',
-      value: `${stats.scheduledKrPres} / ${stats.onlineHomeCards}`,
-      sub: '管理首页朝夕卡片',
+      label: '定时待发布 / 在线卡片',
+      value: `${stats.scheduledHomeCards} / ${stats.onlineHomeCards}`,
+      sub: '管理首页卡片与排期',
       href: '/home-cards',
       icon: Sparkles,
       highlight: false,
@@ -149,43 +149,46 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Upcoming Kr Pre */}
+        {/* Scheduled Home Cards */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle className="text-base">五时一刻排期</CardTitle>
-              <CardDescription>最近预排期的朝 / 夕卡片</CardDescription>
+              <CardTitle className="text-base">定时待发布卡片</CardTitle>
+              <CardDescription>未来时间到点自动生效的首页卡片</CardDescription>
             </div>
             <Button variant="outline" size="sm" asChild>
-              <Link href="/home-cards">管理排期</Link>
+              <Link href="/home-cards?visibility=scheduled">管理排期</Link>
             </Button>
           </CardHeader>
           <CardContent className="space-y-3">
-            {upcomingKrPres.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-6 text-center">暂无排期卡片</p>
+            {scheduledCards.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-6 text-center">暂无定时待发布卡片</p>
             ) : (
-              upcomingKrPres.map((item) => (
+              scheduledCards.map((card) => (
                 <div
-                  key={item.id}
+                  key={card._id}
                   className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2">
-                      <Badge variant="secondary">{item.mode}</Badge>
+                      <Badge variant="warning">
+                        {String(card.data?.mode ?? HOME_CARD_TYPE_LABELS[card.type] ?? card.type)}
+                      </Badge>
                       <span className="font-mono text-xs text-muted-foreground">
-                        {formatDateId(item.dateid)}
+                        {formatDateTime(card.publishAtMs)}
                       </span>
                       <span className="font-medium truncate">
-                        {item.title} · {item.author}
+                        {String(card.data?.poetryTitle || card.data?.title || '首页卡片')}
+                        {card.data?.author ? ` · ${String(card.data.author)}` : ''}
                       </span>
                     </div>
-                    <p className="text-muted-foreground line-clamp-1 font-serif">
-                      {item.content.join(' / ')}
-                    </p>
+                    {Array.isArray(card.data?.content) ? (
+                      <p className="text-muted-foreground line-clamp-1 font-serif">
+                        {(card.data.content as string[]).join(' / ')}
+                      </p>
+                    ) : null}
                   </div>
-                  <Badge variant={item.status === 1 ? 'success' : 'outline'}>
-                    {item.status === 1 ? '启用' : '停用'}
-                  </Badge>
+                  <Badge variant="outline">待发布</Badge>
                 </div>
               ))
             )}
@@ -242,7 +245,7 @@ export default async function DashboardPage() {
               <CardDescription>App 首页当前下发卡片记录</CardDescription>
             </div>
             <Button variant="outline" size="sm" asChild>
-              <Link href="/home-cards?tab=cards">查看全部</Link>
+              <Link href="/home-cards">查看全部</Link>
             </Button>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -251,7 +254,7 @@ export default async function DashboardPage() {
             ) : (
               recentCards.map((card) => (
                 <div
-                  key={card.id}
+                  key={card._id}
                   className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"
                 >
                   <div className="min-w-0 space-y-1">
@@ -260,11 +263,11 @@ export default async function DashboardPage() {
                         {HOME_CARD_TYPE_LABELS[card.type] ?? card.type}
                       </Badge>
                       <span className="font-medium truncate">
-                        {String(card.data?.title ?? `卡片 #${card.id}`)}
+                        {String(card.data?.title ?? '首页卡片')}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
-                      {String(card.data?.description ?? '') || formatDateTime(card.createAt)}
+                      {String(card.data?.description ?? '') || formatDateTime(card.publishAtMs)}
                     </p>
                   </div>
                   <Badge variant={card.status === 1 ? 'success' : 'secondary'}>

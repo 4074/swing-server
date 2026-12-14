@@ -1,6 +1,8 @@
 import mongoose, { type QueryFilter } from 'mongoose'
 import {
   COMMENT_STATUS,
+  computeKrPublishAt,
+  getTodayDateId,
   HOME_CARD_STATUS,
   normalizeHexColor,
   POETRY_MODIFY_STATUS,
@@ -11,7 +13,6 @@ import {
   type AdminSessionUser,
   type CommentDTO,
   type HomeCardDTO,
-  type HomeKrPreDTO,
   type KrSide,
   type PaginatedResult,
   type PoetryDTO,
@@ -24,7 +25,6 @@ import { connectDB } from '../db'
 import {
   Comment,
   HomeCard,
-  HomeKrPre,
   Poetry,
   PoetryFavorite,
   PoetryModify,
@@ -33,7 +33,6 @@ import {
   User,
   UserReadHistory,
   type HomeCard as HomeCardDoc,
-  type HomeKrPre as HomeKrPreDoc,
   type Poetry as PoetryDoc,
   type PoetryModify as PoetryModifyDoc,
   type Post as PostDoc,
@@ -139,12 +138,13 @@ export interface AdminDashboardOverview {
   stats: AdminDashboardStats
   pendingModifies: PoetryModifyDTO[]
   recentPosts: PostDTO[]
-  upcomingKrPres: HomeKrPreDTO[]
+  scheduledCards: HomeCardDTO[]
   recentCards: HomeCardDTO[]
 }
 
 export async function getDashboardOverview(): Promise<AdminDashboardOverview> {
   await connectDB()
+  const now = new Date()
 
   const [
     totalUsers,
@@ -153,11 +153,11 @@ export async function getDashboardOverview(): Promise<AdminDashboardOverview> {
     totalPosts,
     publishedPosts,
     pendingModifiesCount,
-    scheduledKrPres,
+    scheduledHomeCards,
     onlineHomeCards,
     pendingModifiesRes,
     recentPostsRes,
-    upcomingKrPresRes,
+    scheduledCardsRes,
     recentCardsRes,
   ] = await Promise.all([
     User.countDocuments(),
@@ -166,12 +166,12 @@ export async function getDashboardOverview(): Promise<AdminDashboardOverview> {
     Post.countDocuments(),
     Post.countDocuments({ status: POST_STATUS.PUBLISHED }),
     PoetryModify.countDocuments({ status: POETRY_MODIFY_STATUS.PENDING }),
-    HomeKrPre.countDocuments({ status: HOME_CARD_STATUS.ONLINE }),
-    HomeCard.countDocuments({ status: HOME_CARD_STATUS.ONLINE }),
+    HomeCard.countDocuments({ status: HOME_CARD_STATUS.ONLINE, publishAt: { $gt: now } }),
+    HomeCard.countDocuments({ status: HOME_CARD_STATUS.ONLINE, publishAt: { $lte: now } }),
     listPoetryModifies({ page: 1, pageSize: 5, status: POETRY_MODIFY_STATUS.PENDING }),
     listPosts({ page: 1, pageSize: 5 }),
-    listHomeKrPres({ page: 1, pageSize: 5 }),
-    listHomeCards({ page: 1, pageSize: 5 }),
+    listHomeCards({ page: 1, pageSize: 5, visibility: 'scheduled' }),
+    listHomeCards({ page: 1, pageSize: 5, visibility: 'live' }),
   ])
 
   return {
@@ -182,232 +182,354 @@ export async function getDashboardOverview(): Promise<AdminDashboardOverview> {
       totalPosts,
       publishedPosts,
       pendingModifies: pendingModifiesCount,
-      scheduledKrPres,
+      scheduledHomeCards,
       onlineHomeCards,
     },
     pendingModifies: pendingModifiesRes.items,
     recentPosts: recentPostsRes.items,
-    upcomingKrPres: upcomingKrPresRes.items,
+    scheduledCards: scheduledCardsRes.items,
     recentCards: recentCardsRes.items,
   }
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Home Cards & 五时一刻 (Kr)                          */
+/*                           Home Cards (Unified)                             */
 /* -------------------------------------------------------------------------- */
 
 function normalizeKrSide(value?: string): KrSide {
   return value === 'left' ? 'left' : 'right'
 }
 
-function mapHomeKrPre(doc: HomeKrPreDoc & { _id: unknown }): HomeKrPreDTO {
-  return {
-    _id: String(doc._id),
-    id: doc.id,
-    mode: doc.mode ?? '朝',
-    title: doc.title ?? '',
-    author: doc.author ?? '',
-    content: Array.isArray(doc.content) ? doc.content : [],
-    dateid: doc.dateid,
-    image: doc.image || undefined,
-    side: normalizeKrSide(doc.side),
-    color: doc.color || undefined,
-    status: doc.status ?? HOME_CARD_STATUS.ONLINE,
-    createAt: toIso(doc.createAt),
-    updateAt: toIso(doc.updateAt),
-  }
-}
-
 function mapHomeCard(doc: HomeCardDoc & { _id: unknown }): HomeCardDTO {
+  const publishDate = doc.publishAt
+    ? new Date(doc.publishAt)
+    : doc.createAt
+      ? new Date(doc.createAt)
+      : new Date()
   return {
     _id: String(doc._id),
-    id: doc.id,
     type: doc.type ?? 'kr',
     data: (doc.data ? JSON.parse(JSON.stringify(doc.data)) : {}) as Record<string, unknown>,
     status: doc.status ?? HOME_CARD_STATUS.ONLINE,
+    publishAt: publishDate.toISOString(),
+    publishAtMs: publishDate.getTime(),
     createAt: toIso(doc.createAt),
     updateAt: toIso(doc.updateAt),
   }
 }
 
-export async function listHomeKrPres(options: {
-  page?: number
-  pageSize?: number
-  mode?: string
-  status?: number
-  search?: string
-} = {}): Promise<PaginatedResult<HomeKrPreDTO>> {
-  await connectDB()
-  const { page, pageSize, skip } = clampPagination(options.page, options.pageSize)
-  const filter: QueryFilter<HomeKrPreDoc> = {}
-
-  if (options.mode === '朝' || options.mode === '夕') {
-    filter.mode = options.mode
-  }
-  if (options.status === 0 || options.status === 1) {
-    filter.status = options.status
-  }
-  if (options.search?.trim()) {
-    const regex = new RegExp(escapeRegex(options.search.trim()), 'i')
-    filter.$or = [{ title: regex }, { author: regex }, { content: regex }]
-  }
-
-  const [docs, total] = await Promise.all([
-    HomeKrPre.find(filter).sort({ id: -1 }).skip(skip).limit(pageSize).lean().exec(),
-    HomeKrPre.countDocuments(filter),
-  ])
-
-  return makePage(
-    docs.map((doc) => mapHomeKrPre(doc as HomeKrPreDoc & { _id: unknown })),
-    total,
-    page,
-    pageSize
-  )
-}
-
-export async function createHomeKrPreAdmin(input: {
-  mode: string
-  title: string
-  author: string
-  content: string[]
-  dateid: number
-  image?: string
-  side?: KrSide
-  color?: string
-}): Promise<HomeKrPreDTO> {
-  await connectDB()
-  const normalizedColor = normalizeHexColor(input.color)
-  if (normalizedColor === null) {
-    throw new Error('背景色格式无效，请使用 6 位十六进制颜色值（如 #EEE6D4）')
-  }
-  const created = await HomeService.createKrPre({
-    mode: input.mode,
-    title: input.title.trim(),
-    author: input.author.trim(),
-    content: input.content.map((line) => line.trim()).filter(Boolean),
-    dateid: Number(input.dateid),
-    image: input.image?.trim() || undefined,
-    side: normalizeKrSide(input.side),
-    color: normalizedColor,
-  })
-  return mapHomeKrPre(created.toObject() as HomeKrPreDoc & { _id: unknown })
-}
-
-export async function updateHomeKrPreAdmin(
-  id: number,
-  input: {
-    mode?: string
-    title?: string
-    author?: string
-    content?: string[]
-    dateid?: number
-    image?: string
-    side?: KrSide
-    color?: string
-    status?: number
-  }
-): Promise<HomeKrPreDTO | null> {
-  await connectDB()
-  const doc = await HomeKrPre.findOne({ id: Number(id) }).exec()
-  if (!doc) return null
-
-  if (input.mode !== undefined) doc.mode = input.mode
-  if (input.title !== undefined) doc.title = input.title.trim()
-  if (input.author !== undefined) doc.author = input.author.trim()
-  if (input.content !== undefined) {
-    doc.content = input.content.map((line) => line.trim()).filter(Boolean)
-  }
-  if (input.dateid !== undefined) doc.dateid = Number(input.dateid)
-  if (input.image !== undefined) doc.image = input.image.trim() || undefined
-  if (input.side !== undefined) doc.side = normalizeKrSide(input.side)
-  if (input.color !== undefined) {
-    const normalizedColor = normalizeHexColor(input.color)
-    if (normalizedColor === null) {
-      throw new Error('背景色格式无效，请使用 6 位十六进制颜色值（如 #EEE6D4）')
-    }
-    doc.color = normalizedColor
-  }
-  if (input.status !== undefined) doc.status = Number(input.status)
-  doc.updateAt = new Date()
-
-  await doc.save()
-  return mapHomeKrPre(doc.toObject() as HomeKrPreDoc & { _id: unknown })
-}
-
-export async function deleteHomeKrPreAdmin(id: number): Promise<boolean> {
-  await connectDB()
-  const res = await HomeKrPre.deleteOne({ id: Number(id) }).exec()
-  return res.deletedCount > 0
-}
-
-export async function publishHomeKrPreAdmin(id: number): Promise<HomeCardDTO> {
-  await connectDB()
-  const pre = await HomeKrPre.findOne({ id: Number(id) }).exec()
-  if (!pre) {
-    throw new Error(`未找到排期卡片 #${id}`)
-  }
-
-  const poetry = await Poetry.findOne({
-    author: pre.author,
-    title: pre.title,
-  }).exec()
-
-  if (!poetry) {
-    throw new Error(
-      `诗词库中未找到「${pre.title} · ${pre.author}」，请确认标题与作者完全一致后再发布`
-    )
-  }
-
-  const card = await HomeService.createKr({
-    mode: pre.mode,
-    author: pre.author,
-    title: pre.title,
-    content: pre.content,
-    pid: poetry._id,
-    image: pre.image,
-    side: normalizeKrSide(pre.side),
-    color: pre.color || undefined,
-  })
-
-  return mapHomeCard(card.toObject() as HomeCardDoc & { _id: unknown })
-}
+export type HomeCardVisibility = 'all' | 'live' | 'scheduled' | 'offline'
 
 export async function listHomeCards(options: {
   page?: number
   pageSize?: number
   type?: string
-  status?: number
+  visibility?: HomeCardVisibility
+  search?: string
 } = {}): Promise<PaginatedResult<HomeCardDTO>> {
   await connectDB()
   const { page, pageSize, skip } = clampPagination(options.page, options.pageSize)
   const filter: QueryFilter<HomeCardDoc> = {}
+  const now = new Date()
 
   if (options.type && ['kr', 'readRank', 'hotPost'].includes(options.type)) {
     filter.type = options.type
   }
-  if (options.status === 0 || options.status === 1) {
-    filter.status = options.status
+
+  if (options.visibility === 'live') {
+    filter.status = HOME_CARD_STATUS.ONLINE
+    filter.publishAt = { $lte: now }
+  } else if (options.visibility === 'scheduled') {
+    filter.status = HOME_CARD_STATUS.ONLINE
+    filter.publishAt = { $gt: now }
+  } else if (options.visibility === 'offline') {
+    filter.status = HOME_CARD_STATUS.OFFLINE
   }
 
+  if (options.search?.trim()) {
+    const regex = new RegExp(escapeRegex(options.search.trim()), 'i')
+    filter.$or = [
+      { 'data.title': regex },
+      { 'data.poetryTitle': regex },
+      { 'data.author': regex },
+      { 'data.description': regex },
+      { 'data.content': regex },
+    ]
+  }
+
+  const sortOrder: Record<string, 1 | -1> =
+    options.visibility === 'scheduled'
+      ? { publishAt: 1, _id: 1 }
+      : { publishAt: -1, _id: -1 }
+
   const [docs, total] = await Promise.all([
-    HomeCard.find(filter).sort({ id: -1, _id: -1 }).skip(skip).limit(pageSize).lean().exec(),
+    HomeCard.find(filter).sort(sortOrder).skip(skip).limit(pageSize).lean().exec(),
     HomeCard.countDocuments(filter),
   ])
 
-  return makePage(
-    docs.map((doc) => mapHomeCard(doc as HomeCardDoc & { _id: unknown })),
-    total,
-    page,
-    pageSize
+  const mapped = docs.map((doc) => mapHomeCard(doc as HomeCardDoc & { _id: unknown }))
+
+  // Enrich `hotPost` cards with author & linked poetry, and enrich historical `kr`
+  // cards missing `poetryTitle` with their linked poetry title so editing works seamlessly.
+  const hotPostCards = mapped.filter((card) => card.type === 'hotPost')
+  const krCardsMissingTitle = mapped.filter(
+    (card) =>
+      card.type === 'kr' &&
+      !card.data?.poetryTitle &&
+      typeof card.data?.id === 'string' &&
+      mongoose.isValidObjectId(card.data.id)
   )
+
+  const postIds = hotPostCards
+    .map((c) => Number(c.data?.id))
+    .filter((n) => Number.isFinite(n) && n > 0)
+  const uids = new Set<number>()
+  const pids = new Set<string>()
+
+  for (const c of hotPostCards) {
+    const uid = Number(c.data?.uid)
+    if (Number.isFinite(uid) && uid > 0) uids.add(uid)
+    if (typeof c.data?.pid === 'string' && mongoose.isValidObjectId(c.data.pid)) {
+      pids.add(c.data.pid)
+    }
+  }
+  for (const c of krCardsMissingTitle) {
+    if (typeof c.data?.id === 'string') {
+      pids.add(c.data.id)
+    }
+  }
+
+  if (postIds.length > 0 || uids.size > 0 || pids.size > 0) {
+    const [posts, users, publishers, poetries] = await Promise.all([
+      postIds.length > 0
+        ? Post.find({ id: { $in: postIds } }).select('id from uid').lean().exec()
+        : Promise.resolve([]),
+      uids.size > 0
+        ? User.find({ id: { $in: [...uids] } }).select('id username avatar').lean().exec()
+        : Promise.resolve([]),
+      uids.size > 0
+        ? Publisher.find({ id: { $in: [...uids] } }).select('id username avatar').lean().exec()
+        : Promise.resolve([]),
+      pids.size > 0
+        ? Poetry.find({ _id: { $in: [...pids] } })
+            .select('_id title author dynasty paragraphs')
+            .lean()
+            .exec()
+        : Promise.resolve([]),
+    ])
+
+    const postMap = new Map(posts.map((p) => [p.id, p]))
+    const userMap = new Map(users.map((u) => [u.id, u]))
+    const pubMap = new Map(publishers.map((p) => [p.id, p]))
+    const poetryMap = new Map(poetries.map((p) => [String(p._id), p]))
+
+    for (const card of hotPostCards) {
+      const postId = Number(card.data?.id)
+      const uid = Number(card.data?.uid)
+      const post = postMap.get(postId)
+      const authorDoc =
+        post?.from === 'publisher'
+          ? pubMap.get(uid) ?? userMap.get(uid)
+          : userMap.get(uid) ?? pubMap.get(uid)
+
+      if (authorDoc && !card.data.author) {
+        card.data.author = {
+          id: authorDoc.id,
+          username: authorDoc.username,
+          avatar: authorDoc.avatar,
+          type: post?.from === 'publisher' ? 'publisher' : 'user',
+        }
+      }
+
+      if (typeof card.data?.pid === 'string' && !card.data.poetry) {
+        const poetryDoc = poetryMap.get(card.data.pid)
+        if (poetryDoc) {
+          card.data.poetry = {
+            _id: String(poetryDoc._id),
+            title: poetryDoc.title ?? '',
+            author: poetryDoc.author ?? '',
+            dynasty: poetryDoc.dynasty ?? '',
+            paragraphs: Array.isArray(poetryDoc.paragraphs) ? poetryDoc.paragraphs : [],
+          }
+        }
+      }
+    }
+
+    for (const card of krCardsMissingTitle) {
+      const poetryDoc = poetryMap.get(String(card.data.id))
+      if (poetryDoc?.title) {
+        card.data.poetryTitle = poetryDoc.title
+      }
+    }
+  }
+
+  return makePage(mapped, total, page, pageSize)
+}
+
+export async function createKrCardAdmin(input: {
+  mode: string
+  poetryTitle: string
+  author: string
+  content: string[]
+  dateid: number
+  publishImmediately?: boolean
+  description?: string
+  image?: string
+  side?: KrSide
+  color?: string
+  status?: number
+}): Promise<HomeCardDTO> {
+  await connectDB()
+
+  const normalizedColor = normalizeHexColor(input.color)
+  if (normalizedColor === null) {
+    throw new Error('背景色格式无效，请使用 6 位十六进制颜色值（如 #EEE6D4）')
+  }
+
+  const poetryTitle = input.poetryTitle.trim()
+  const author = input.author.trim()
+  const poetry = await Poetry.findOne({ author, title: poetryTitle }).exec()
+  if (!poetry) {
+    throw new Error(`诗词库中未找到「${poetryTitle} · ${author}」，请确认标题与作者完全一致`)
+  }
+
+  const publishAt = input.publishImmediately
+    ? new Date()
+    : computeKrPublishAt(Number(input.dateid), input.mode)
+
+  const created = await HomeService.createKr({
+    mode: input.mode,
+    title: poetryTitle,
+    author,
+    content: input.content.map((line) => line.trim()).filter(Boolean),
+    pid: poetry._id,
+    dateid: Number(input.dateid),
+    publishAt,
+    description: input.description?.trim() || undefined,
+    image: input.image?.trim() || undefined,
+    side: normalizeKrSide(input.side),
+    color: normalizedColor,
+    status: input.status ?? HOME_CARD_STATUS.ONLINE,
+  })
+
+  return mapHomeCard(created.toObject() as HomeCardDoc & { _id: unknown })
+}
+
+export async function updateKrCardAdmin(
+  cardId: string,
+  input: {
+    mode?: string
+    poetryTitle?: string
+    author?: string
+    content?: string[]
+    dateid?: number
+    publishImmediately?: boolean
+    description?: string
+    image?: string
+    side?: KrSide
+    color?: string
+    status?: number
+  }
+): Promise<HomeCardDTO | null> {
+  await connectDB()
+  if (!mongoose.isValidObjectId(cardId)) return null
+
+  const doc = await HomeCard.findById(cardId).exec()
+  if (!doc || doc.type !== 'kr') return null
+
+  const nextData: Record<string, unknown> = { ...(doc.data ?? {}) }
+  const nextMode = input.mode ?? String(nextData.mode || '朝')
+  const nextAuthor = input.author !== undefined ? input.author.trim() : String(nextData.author || '')
+  const nextPoetryTitle =
+    input.poetryTitle !== undefined
+      ? input.poetryTitle.trim()
+      : String(nextData.poetryTitle || '')
+
+  // Re-resolve poetry ObjectId if title/author were provided
+  if (nextPoetryTitle && nextAuthor) {
+    const poetry = await Poetry.findOne({ author: nextAuthor, title: nextPoetryTitle }).exec()
+    if (!poetry) {
+      throw new Error(
+        `诗词库中未找到「${nextPoetryTitle} · ${nextAuthor}」，请确认标题与作者完全一致`
+      )
+    }
+    nextData.id = poetry._id
+    nextData.poetryTitle = nextPoetryTitle
+  }
+
+  nextData.mode = nextMode
+  nextData.title = `五时一刻·${nextMode}`
+  nextData.author = nextAuthor
+
+  if (input.content !== undefined) {
+    nextData.content = input.content.map((line) => line.trim()).filter(Boolean)
+  }
+
+  let nextPublishAt = doc.publishAt ? new Date(doc.publishAt) : new Date(doc.createAt ?? Date.now())
+  if (input.publishImmediately) {
+    nextPublishAt = new Date()
+    nextData.dateid = getTodayDateId(8, nextPublishAt)
+  } else if (input.dateid !== undefined) {
+    nextData.dateid = Number(input.dateid)
+    nextPublishAt = computeKrPublishAt(Number(input.dateid), nextMode)
+  } else if (input.mode !== undefined && typeof nextData.dateid === 'number') {
+    nextPublishAt = computeKrPublishAt(nextData.dateid, nextMode)
+  }
+
+  if (input.description !== undefined) {
+    const trimmedDesc = input.description.trim()
+    nextData.description = trimmedDesc || HomeService.buildLunarDescription(nextPublishAt)
+  } else if (input.dateid !== undefined || input.publishImmediately) {
+    nextData.description = HomeService.buildLunarDescription(nextPublishAt)
+  }
+
+  if (input.image !== undefined) {
+    const trimmedImage = input.image.trim()
+    if (trimmedImage) {
+      nextData.image = trimmedImage
+    } else {
+      delete nextData.image
+    }
+  }
+
+  if (input.side !== undefined) {
+    nextData.side = normalizeKrSide(input.side)
+  }
+
+  if (input.color !== undefined) {
+    const normalizedColor = normalizeHexColor(input.color)
+    if (normalizedColor === null) {
+      throw new Error('背景色格式无效，请使用 6 位十六进制颜色值（如 #EEE6D4）')
+    }
+    if (normalizedColor) {
+      nextData.color = normalizedColor
+    } else {
+      delete nextData.color
+    }
+  }
+
+  doc.data = nextData
+  doc.markModified('data')
+  doc.publishAt = nextPublishAt
+  if (input.status !== undefined) {
+    doc.status =
+      input.status === HOME_CARD_STATUS.ONLINE
+        ? HOME_CARD_STATUS.ONLINE
+        : HOME_CARD_STATUS.OFFLINE
+  }
+  doc.updateAt = new Date()
+
+  await doc.save()
+  return mapHomeCard(doc.toObject() as HomeCardDoc & { _id: unknown })
 }
 
 export async function setHomeCardStatusAdmin(
-  id: number,
+  cardId: string,
   status: number
 ): Promise<HomeCardDTO | null> {
   await connectDB()
-  const doc = await HomeCard.findOne({ id: Number(id) }).exec()
+  if (!mongoose.isValidObjectId(cardId)) return null
+  const doc = await HomeCard.findById(cardId).exec()
   if (!doc) return null
   doc.status = status === HOME_CARD_STATUS.ONLINE ? HOME_CARD_STATUS.ONLINE : HOME_CARD_STATUS.OFFLINE
   doc.updateAt = new Date()
@@ -415,9 +537,10 @@ export async function setHomeCardStatusAdmin(
   return mapHomeCard(doc.toObject() as HomeCardDoc & { _id: unknown })
 }
 
-export async function deleteHomeCardAdmin(id: number): Promise<boolean> {
+export async function deleteHomeCardAdmin(cardId: string): Promise<boolean> {
   await connectDB()
-  const res = await HomeCard.deleteOne({ id: Number(id) }).exec()
+  if (!mongoose.isValidObjectId(cardId)) return false
+  const res = await HomeCard.deleteOne({ _id: cardId }).exec()
   return res.deletedCount > 0
 }
 

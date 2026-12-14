@@ -5,12 +5,12 @@ import { badRequest } from '@/api/response'
 import { makeProp, types } from '@/api/validation'
 import type { ApiContext } from '@/api/types'
 
-/** Ported from `HomeController.list`. */
+/** List HomeCards published up to now, paginated by `publishAt` (Unix ms). */
 export async function list(ctx: ApiContext) {
   const params = makeProp(ctx.data, {
     uid: types.number(),
-    afterId: types.number(),
-    beforeId: types.number(),
+    after: types.number(),
+    before: types.number(),
   })
   if (!params) throw badRequest()
 
@@ -27,7 +27,7 @@ function parseColor(value?: string): string | undefined {
   return normalized ?? undefined
 }
 
-/** Ported from `HomeController.createKr`. */
+/** Create a "五时一刻" (`kr`) HomeCard (immediate or scheduled by `dateid` + `mode`). */
 export async function createKr(ctx: ApiContext) {
   console.log(ctx.params)
   const params = makeProp(ctx.data, {
@@ -35,6 +35,8 @@ export async function createKr(ctx: ApiContext) {
     author: types.string().isRequired(),
     title: types.string().isRequired(),
     content: types.array().isRequired(),
+    dateid: types.number(),
+    description: types.string(),
     image: types.string(),
     side: types.string(),
     color: types.string(),
@@ -46,34 +48,8 @@ export async function createKr(ctx: ApiContext) {
     author: params.author,
     title: params.title,
     content: params.content as string[],
-    image: params.image,
-    side: parseSide(params.side),
-    color: parseColor(params.color),
-  })
-  return Utils.jsonit(result)
-}
-
-/** Ported from `HomeController.createKrPre`. */
-export async function createKrPre(ctx: ApiContext) {
-  console.log(ctx.params)
-  const params = makeProp(ctx.data, {
-    mode: types.string().isRequired(),
-    author: types.string().isRequired(),
-    title: types.string().isRequired(),
-    content: types.array().isRequired(),
-    dateid: types.number().isRequired(),
-    image: types.string(),
-    side: types.string(),
-    color: types.string(),
-  })
-  if (!params) throw badRequest()
-
-  const result = await HomeService.createKrPre({
-    mode: params.mode,
-    author: params.author,
-    title: params.title,
-    content: params.content as string[],
     dateid: params.dateid,
+    description: params.description,
     image: params.image,
     side: parseSide(params.side),
     color: parseColor(params.color),

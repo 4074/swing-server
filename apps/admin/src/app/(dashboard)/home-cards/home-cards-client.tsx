@@ -1,36 +1,47 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import {
-  Image as ImageIcon,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Eye,
   Loader2,
   Pencil,
   Plus,
-  Send,
+  Smartphone,
   Trash2,
+  Trophy,
+  X,
 } from 'lucide-react'
 import {
+  computeKrPublishAt,
   formatDateId,
   formatDateTime,
   getTodayDateId,
   HEX_COLOR_REGEX,
   HOME_CARD_TYPE_LABELS,
   KR_SIDE_LABELS,
+  parseDateId,
   type HomeCardDTO,
-  type HomeKrPreDTO,
   type KrSide,
   type PaginatedResult,
 } from '@swing/shared'
 import {
-  createKrPreAction,
+  createKrCardAction,
   deleteHomeCardAction,
-  deleteKrPreAction,
-  publishKrPreAction,
   toggleHomeCardStatusAction,
-  updateKrPreAction,
+  updateKrCardAction,
 } from '@/actions/home-cards'
 import { Pagination } from '@/components/common/pagination'
+import {
+  extractReadRankEntries,
+  homeCardDtoToPreview,
+  IosPhonePreview,
+  krDraftToPreviewCard,
+  type PreviewCardPayload,
+} from '@/components/home-cards/ios-card-preview'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -62,28 +73,27 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 
 interface Props {
-  activeTab: 'pre' | 'cards'
-  preResult: PaginatedResult<HomeKrPreDTO>
   cardsResult: PaginatedResult<HomeCardDTO>
   cosEnabled: boolean
+  nowMs: number
   filters: {
-    mode: string
     type: string
-    status: string
+    visibility: string
     search: string
   }
 }
 
-interface KrFormState {
-  id: number | null
+interface KrCardFormState {
+  cardId: string | null
   mode: '朝' | '夕'
   dateInput: string
-  title: string
+  publishImmediately: boolean
+  poetryTitle: string
   author: string
+  description: string
   contentText: string
   image: string
   side: KrSide
@@ -99,13 +109,15 @@ const PRESET_COLORS = [
   { label: '黛蓝', hex: '#DCE4EE' },
 ] as const
 
-function createEmptyForm(): KrFormState {
+function createEmptyForm(): KrCardFormState {
   return {
-    id: null,
+    cardId: null,
     mode: '朝',
     dateInput: formatDateId(getTodayDateId()),
-    title: '',
+    publishImmediately: false,
+    poetryTitle: '',
     author: '',
+    description: '',
     contentText: '',
     image: '',
     side: 'right',
@@ -114,13 +126,16 @@ function createEmptyForm(): KrFormState {
   }
 }
 
-export function HomeCardsClient({
-  activeTab,
-  preResult,
-  cardsResult,
-  cosEnabled,
-  filters,
-}: Props) {
+function getCardDateInput(card: HomeCardDTO): string {
+  const rawDateId = card.data?.dateid
+  if (typeof rawDateId === 'number' || typeof rawDateId === 'string') {
+    const formatted = formatDateId(rawDateId)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(formatted)) return formatted
+  }
+  return formatDateId(getTodayDateId(8, new Date(card.publishAtMs)))
+}
+
+export function HomeCardsClient({ cardsResult, cosEnabled, nowMs, filters }: Props) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [feedback, setFeedback] = useState<{ type: 'success' | 'destructive'; text: string } | null>(
@@ -128,17 +143,62 @@ export function HomeCardsClient({
   )
   const [searchInput, setSearchInput] = useState(filters.search)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [form, setForm] = useState<KrFormState>(createEmptyForm)
+  const [form, setForm] = useState<KrCardFormState>(createEmptyForm)
   const [uploading, setUploading] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
+
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [selectedPreviewKey, setSelectedPreviewKey] = useState<string | null>(null)
+  const [isCompactViewport, setIsCompactViewport] = useState(false)
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1279px)')
+    const sync = () => setIsCompactViewport(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  const previewList: Array<{ key: string; label: string; payload: PreviewCardPayload }> =
+    cardsResult.items.map((card) => ({
+      key: card._id,
+      label: `${HOME_CARD_TYPE_LABELS[card.type] ?? card.type} · ${formatDateTime(card.publishAtMs)}`,
+      payload: homeCardDtoToPreview(card),
+    }))
+
+  const activePreviewIndex = Math.max(
+    0,
+    previewList.findIndex((entry) => entry.key === selectedPreviewKey)
+  )
+  const activePreviewEntry = previewList[activePreviewIndex] ?? null
+
+  const openPreviewFor = (key: string) => {
+    setSelectedPreviewKey(key)
+    setPreviewOpen(true)
+  }
+
+  const togglePreviewPanel = () => {
+    if (previewOpen) {
+      setPreviewOpen(false)
+    } else {
+      if (!selectedPreviewKey && previewList[0]) {
+        setSelectedPreviewKey(previewList[0].key)
+      }
+      setPreviewOpen(true)
+    }
+  }
+
+  const stepPreview = (delta: -1 | 1) => {
+    if (previewList.length === 0) return
+    const nextIdx = Math.max(0, Math.min(previewList.length - 1, activePreviewIndex + delta))
+    setSelectedPreviewKey(previewList[nextIdx].key)
+  }
 
   const navigate = (next: Record<string, string | number | undefined>) => {
     const sp = new URLSearchParams()
     const merged: Record<string, string | number | undefined> = {
-      tab: activeTab,
-      mode: filters.mode,
       type: filters.type,
-      status: filters.status,
+      visibility: filters.visibility,
       search: filters.search,
       ...next,
     }
@@ -156,50 +216,49 @@ export function HomeCardsClient({
     setDialogOpen(true)
   }
 
-  const openEditDialog = (item: HomeKrPreDTO) => {
+  const openEditKrDialog = (card: HomeCardDTO) => {
+    const rawContent = Array.isArray(card.data?.content)
+      ? (card.data.content as unknown[]).map((line) => String(line))
+      : []
     setForm({
-      id: item.id,
-      mode: item.mode === '夕' ? '夕' : '朝',
-      dateInput: formatDateId(item.dateid),
-      title: item.title,
-      author: item.author,
-      contentText: item.content.join('\n'),
-      image: item.image ?? '',
-      side: item.side === 'left' ? 'left' : 'right',
-      color: item.color ?? '',
-      status: item.status,
+      cardId: card._id,
+      mode: card.data?.mode === '夕' ? '夕' : '朝',
+      dateInput: getCardDateInput(card),
+      publishImmediately: false,
+      poetryTitle: String(card.data?.poetryTitle ?? ''),
+      author: String(card.data?.author ?? ''),
+      description: String(card.data?.description ?? ''),
+      contentText: rawContent.join('\n'),
+      image: typeof card.data?.image === 'string' ? card.data.image : '',
+      side: card.data?.side === 'left' ? 'left' : 'right',
+      color: typeof card.data?.color === 'string' ? card.data.color : '',
+      status: card.status,
     })
     setDialogError(null)
     setDialogOpen(true)
   }
 
-  const handleSaveKrPre = () => {
+  const handleSaveKrCard = () => {
     startTransition(async () => {
       setFeedback(null)
       setDialogError(null)
+      const payload = {
+        mode: form.mode,
+        dateInput: form.dateInput,
+        publishImmediately: form.publishImmediately,
+        poetryTitle: form.poetryTitle,
+        author: form.author,
+        description: form.description,
+        contentText: form.contentText,
+        image: form.image,
+        side: form.side,
+        color: form.color,
+        status: form.status,
+      }
       const res =
-        form.id === null
-          ? await createKrPreAction({
-              mode: form.mode,
-              dateInput: form.dateInput,
-              title: form.title,
-              author: form.author,
-              contentText: form.contentText,
-              image: form.image,
-              side: form.side,
-              color: form.color,
-            })
-          : await updateKrPreAction(form.id, {
-              mode: form.mode,
-              dateInput: form.dateInput,
-              title: form.title,
-              author: form.author,
-              contentText: form.contentText,
-              image: form.image,
-              side: form.side,
-              color: form.color,
-              status: form.status,
-            })
+        form.cardId === null
+          ? await createKrCardAction(payload)
+          : await updateKrCardAction(form.cardId, payload)
 
       if (res.ok) {
         setDialogOpen(false)
@@ -211,35 +270,9 @@ export function HomeCardsClient({
     })
   }
 
-  const handlePublish = (item: HomeKrPreDTO) => {
-    if (!window.confirm(`确认将「${item.title} · ${item.author}」（${item.mode}）立即发布为首页卡片吗？`)) {
-      return
-    }
-    startTransition(async () => {
-      const res = await publishKrPreAction(item.id)
-      setFeedback({
-        type: res.ok ? 'success' : 'destructive',
-        text: res.message ?? (res.ok ? '发布成功' : '发布失败'),
-      })
-      if (res.ok) router.refresh()
-    })
-  }
-
-  const handleDeletePre = (id: number) => {
-    if (!window.confirm(`确认删除排期 #${id}？此操作不可撤销。`)) return
-    startTransition(async () => {
-      const res = await deleteKrPreAction(id)
-      setFeedback({
-        type: res.ok ? 'success' : 'destructive',
-        text: res.message ?? (res.ok ? '已删除' : '删除失败'),
-      })
-      if (res.ok) router.refresh()
-    })
-  }
-
   const handleToggleCard = (card: HomeCardDTO, checked: boolean) => {
     startTransition(async () => {
-      const res = await toggleHomeCardStatusAction(card.id, checked ? 1 : 0)
+      const res = await toggleHomeCardStatusAction(card._id, checked ? 1 : 0)
       setFeedback({
         type: res.ok ? 'success' : 'destructive',
         text: res.message ?? '',
@@ -248,10 +281,10 @@ export function HomeCardsClient({
     })
   }
 
-  const handleDeleteCard = (id: number) => {
-    if (!window.confirm(`确认永久删除首页卡片 #${id}？`)) return
+  const handleDeleteCard = (card: HomeCardDTO) => {
+    if (!window.confirm(`确认永久删除该首页卡片（${formatDateTime(card.publishAtMs)}）？`)) return
     startTransition(async () => {
-      const res = await deleteHomeCardAction(id)
+      const res = await deleteHomeCardAction(card._id)
       setFeedback({
         type: res.ok ? 'success' : 'destructive',
         text: res.message ?? '',
@@ -259,37 +292,145 @@ export function HomeCardsClient({
       if (res.ok) router.refresh()
     })
   }
+
+  const parsedFormDateId = parseDateId(form.dateInput)
+  const scheduledPublishLabel = form.publishImmediately
+    ? '保存后立即生效'
+    : parsedFormDateId
+      ? `将于 ${formatDateTime(computeKrPublishAt(parsedFormDateId, form.mode))} 自动上线`
+      : '请选择有效日期'
+
+  const liveFormPreviewCard = krDraftToPreviewCard({
+    _id: form.cardId,
+    mode: form.mode,
+    author: form.author,
+    content: form.contentText
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean),
+    dateid: form.dateInput,
+    description: form.description,
+    image: form.image,
+    side: form.side,
+    color: form.color,
+  })
+
+  const previewPanelBody = activePreviewEntry ? (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-medium truncate">{activePreviewEntry.label}</p>
+          <p className="text-xs text-muted-foreground">
+            第 {activePreviewIndex + 1} / {previewList.length} 张 · iOS 首页模拟渲染
+          </p>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="size-8"
+            disabled={activePreviewIndex <= 0}
+            onClick={() => stepPreview(-1)}
+            title="上一张"
+          >
+            <ChevronLeft className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="size-8"
+            disabled={activePreviewIndex >= previewList.length - 1}
+            onClick={() => stepPreview(1)}
+            title="下一张"
+          >
+            <ChevronRight className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-8 hidden xl:inline-flex"
+            onClick={() => setPreviewOpen(false)}
+            title="关闭预览面板"
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      </div>
+
+      <IosPhonePreview card={activePreviewEntry.payload} />
+
+      <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
+        {activePreviewEntry.payload.type === 'kr' ? (
+          <>
+            <Badge variant="outline">
+              位置：
+              {activePreviewEntry.payload.data?.side === 'left' ? '左侧 (left)' : '右侧 (right)'}
+            </Badge>
+            <Badge variant="outline" className="gap-1.5 font-mono">
+              <span
+                className="size-2.5 rounded-full border border-black/15"
+                style={{
+                  backgroundColor:
+                    typeof activePreviewEntry.payload.data?.color === 'string' &&
+                    HEX_COLOR_REGEX.test(activePreviewEntry.payload.data.color.trim())
+                      ? activePreviewEntry.payload.data.color
+                      : '#F4F4F4',
+                }}
+              />
+              {typeof activePreviewEntry.payload.data?.color === 'string' &&
+              activePreviewEntry.payload.data.color
+                ? activePreviewEntry.payload.data.color
+                : '默认主题色'}
+            </Badge>
+          </>
+        ) : activePreviewEntry.payload.type === 'readRank' ? (
+          <Badge variant="outline">
+            上榜人数：{extractReadRankEntries(activePreviewEntry.payload.data).length} 人
+          </Badge>
+        ) : null}
+      </div>
+    </div>
+  ) : (
+    <div className="py-12 text-center text-sm text-muted-foreground">当前列表暂无可预览卡片</div>
+  )
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">五时一刻与首页卡片</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">首页卡片管理</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            编排每日朝 / 夕「五时一刻」预排期，并管理已下发至 App 首页的卡片状态
+            按发布时间（publishAt）统一管理当前与未来定时「五时一刻」、热帖推荐与阅读排行卡片
           </p>
         </div>
-        <Button onClick={openCreateDialog}>
-          <Plus className="size-4" />
-          新建五时一刻排期
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant={previewOpen ? 'secondary' : 'outline'}
+            onClick={togglePreviewPanel}
+            disabled={previewList.length === 0}
+          >
+            <Smartphone className="size-4" />
+            {previewOpen ? '收起 iOS 预览' : 'iOS 预览面板'}
+          </Button>
+          <Button onClick={openCreateDialog}>
+            <Plus className="size-4" />
+            新建五时一刻卡片
+          </Button>
+        </div>
       </div>
 
       {feedback ? <Alert variant={feedback.type}>{feedback.text}</Alert> : null}
 
-      <Tabs
-        value={activeTab}
-        onValueChange={(val) =>
-          navigate({ tab: val, page: 1, mode: '', type: '', status: '', search: '' })
+      <div
+        className={
+          previewOpen ? 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] items-start' : undefined
         }
       >
-        <TabsList>
-          <TabsTrigger value="pre">五时一刻排期 ({preResult.total})</TabsTrigger>
-          <TabsTrigger value="cards">已发布首页卡片 ({cardsResult.total})</TabsTrigger>
-        </TabsList>
-
-        {/* Tab 1: HomeKrPre */}
-        <TabsContent value="pre" className="space-y-4">
+        <div className="min-w-0">
           <Card>
             <CardContent className="pt-6 space-y-4">
               <div className="flex flex-wrap items-center gap-3">
@@ -297,11 +438,11 @@ export function HomeCardsClient({
                   className="flex items-center gap-2 flex-1 min-w-[220px]"
                   onSubmit={(e) => {
                     e.preventDefault()
-                    navigate({ tab: 'pre', search: searchInput, page: 1 })
+                    navigate({ search: searchInput, page: 1 })
                   }}
                 >
                   <Input
-                    placeholder="搜索诗词标题、作者或诗句..."
+                    placeholder="搜索诗名、作者、诗句或动态内容..."
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
                     className="max-w-xs"
@@ -312,179 +453,8 @@ export function HomeCardsClient({
                 </form>
 
                 <Select
-                  value={filters.mode || 'all'}
-                  onValueChange={(v) => navigate({ tab: 'pre', mode: v, page: 1 })}
-                >
-                  <SelectTrigger className="w-28">
-                    <SelectValue placeholder="时段" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">全部时段</SelectItem>
-                    <SelectItem value="朝">朝 (05:15)</SelectItem>
-                    <SelectItem value="夕">夕 (17:15)</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Select
-                  value={filters.status || 'all'}
-                  onValueChange={(v) => navigate({ tab: 'pre', status: v, page: 1 })}
-                >
-                  <SelectTrigger className="w-28">
-                    <SelectValue placeholder="状态" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">全部状态</SelectItem>
-                    <SelectItem value="1">启用</SelectItem>
-                    <SelectItem value="0">停用</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>ID</TableHead>
-                    <TableHead>日期 / 时段</TableHead>
-                    <TableHead>诗词与摘句</TableHead>
-                    <TableHead>文字位置 / 背景色</TableHead>
-                    <TableHead>配图</TableHead>
-                    <TableHead>状态</TableHead>
-                    <TableHead className="text-right">操作</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {preResult.items.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
-                        暂无五时一刻排期数据
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    preResult.items.map((item) => (
-                      <TableRow key={item._id}>
-                        <TableCell className="font-mono text-xs">#{item.id}</TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <Badge variant={item.mode === '朝' ? 'warning' : 'secondary'}>
-                              {item.mode}
-                            </Badge>
-                            <span className="font-mono text-xs">{formatDateId(item.dateid)}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="max-w-md">
-                          <div className="font-medium">
-                            {item.title} · <span className="text-muted-foreground">{item.author}</span>
-                          </div>
-                          <div className="text-xs text-muted-foreground font-serif mt-0.5 line-clamp-2">
-                            {item.content.join(' / ')}
-                          </div>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <Badge variant="outline">
-                              {KR_SIDE_LABELS[item.side]} ({item.side})
-                            </Badge>
-                            {item.color ? (
-                              <span
-                                className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
-                                title={`首页背景色 ${item.color}`}
-                              >
-                                <span
-                                  className="size-3 rounded-full border border-black/15 shrink-0"
-                                  style={{ backgroundColor: item.color }}
-                                />
-                                {item.color}
-                              </span>
-                            ) : null}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {item.image ? (
-                            <a
-                              href={item.image}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-block"
-                            >
-                              <img
-                                src={item.image}
-                                alt={item.title}
-                                className="h-10 w-16 rounded object-cover border"
-                              />
-                            </a>
-                          ) : (
-                            <span className="text-xs text-muted-foreground inline-flex items-center gap-1">
-                              <ImageIcon className="size-3.5" /> 无
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={item.status === 1 ? 'success' : 'outline'}>
-                            {item.status === 1 ? '启用' : '停用'}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handlePublish(item)}
-                              disabled={isPending}
-                              title="发布为首页卡片"
-                            >
-                              <Send className="size-3.5" />
-                              发布
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => openEditDialog(item)}
-                              disabled={isPending}
-                              title="编辑"
-                            >
-                              <Pencil className="size-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleDeletePre(item.id)}
-                              disabled={isPending}
-                              title="删除"
-                            >
-                              <Trash2 className="size-4 text-destructive" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-
-              <Pagination
-                page={preResult.page}
-                totalPages={preResult.totalPages}
-                total={preResult.total}
-                buildHref={(p) => {
-                  const sp = new URLSearchParams({ tab: 'pre', page: String(p) })
-                  if (filters.mode) sp.set('mode', filters.mode)
-                  if (filters.status) sp.set('status', filters.status)
-                  if (filters.search) sp.set('search', filters.search)
-                  return `/home-cards?${sp.toString()}`
-                }}
-              />
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Tab 2: Published HomeCards */}
-        <TabsContent value="cards" className="space-y-4">
-          <Card>
-            <CardContent className="pt-6 space-y-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <Select
                   value={filters.type || 'all'}
-                  onValueChange={(v) => navigate({ tab: 'cards', type: v, page: 1 })}
+                  onValueChange={(v) => navigate({ type: v, page: 1 })}
                 >
                   <SelectTrigger className="w-36">
                     <SelectValue placeholder="卡片类型" />
@@ -498,16 +468,17 @@ export function HomeCardsClient({
                 </Select>
 
                 <Select
-                  value={filters.status || 'all'}
-                  onValueChange={(v) => navigate({ tab: 'cards', status: v, page: 1 })}
+                  value={filters.visibility || 'all'}
+                  onValueChange={(v) => navigate({ visibility: v, page: 1 })}
                 >
-                  <SelectTrigger className="w-28">
-                    <SelectValue placeholder="上线状态" />
+                  <SelectTrigger className="w-36">
+                    <SelectValue placeholder="发布状态" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">全部状态</SelectItem>
-                    <SelectItem value="1">在线</SelectItem>
-                    <SelectItem value="0">已下线</SelectItem>
+                    <SelectItem value="scheduled">定时待发布</SelectItem>
+                    <SelectItem value="live">已上线</SelectItem>
+                    <SelectItem value="offline">已下线</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -515,35 +486,75 @@ export function HomeCardsClient({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>ID</TableHead>
-                    <TableHead>类型</TableHead>
-                    <TableHead>卡片内容摘要</TableHead>
                     <TableHead>发布时间</TableHead>
-                    <TableHead>在线状态</TableHead>
+                    <TableHead>类型 / 样式</TableHead>
+                    <TableHead>卡片内容</TableHead>
+                    <TableHead>启用</TableHead>
                     <TableHead className="text-right">操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {cardsResult.items.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                        暂无已发布首页卡片
+                      <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                        暂无符合条件的首页卡片
                       </TableCell>
                     </TableRow>
                   ) : (
                     cardsResult.items.map((card) => {
-                      const title = String(card.data?.title ?? `卡片 #${card.id}`)
+                      const title = String(card.data?.title ?? '首页卡片')
+                      const poetryTitle = String(card.data?.poetryTitle ?? '')
                       const desc = String(card.data?.description ?? '')
                       const content = Array.isArray(card.data?.content)
                         ? (card.data.content as string[]).join(' / ')
                         : String(card.data?.content ?? '')
                       const img = typeof card.data?.image === 'string' ? card.data.image : ''
+                      const readRankEntries =
+                        card.type === 'readRank' ? extractReadRankEntries(card.data) : []
+                      const hotPostAuthor =
+                        card.type === 'hotPost' &&
+                        card.data?.author &&
+                        typeof card.data.author === 'object'
+                          ? (card.data.author as { username?: string })
+                          : undefined
+                      const hotPostPoetry =
+                        card.type === 'hotPost' &&
+                        card.data?.poetry &&
+                        typeof card.data.poetry === 'object'
+                          ? (card.data.poetry as { title?: string; author?: string })
+                          : undefined
+                      const isScheduled = card.status === 1 && card.publishAtMs > nowMs
+                      const isPreviewSelected =
+                        previewOpen && activePreviewEntry?.key === card._id
 
                       return (
-                        <TableRow key={card._id}>
-                          <TableCell className="font-mono text-xs">#{card.id}</TableCell>
+                        <TableRow
+                          key={card._id}
+                          data-state={isPreviewSelected ? 'selected' : undefined}
+                        >
+                          <TableCell className="whitespace-nowrap">
+                            <div className="font-mono text-xs text-foreground">
+                              {formatDateTime(card.publishAtMs)}
+                            </div>
+                            <div className="mt-1">
+                              {card.status === 0 ? (
+                                <Badge variant="secondary" className="text-[11px]">
+                                  已下线
+                                </Badge>
+                              ) : isScheduled ? (
+                                <Badge variant="warning" className="text-[11px] gap-1">
+                                  <Clock className="size-3" />
+                                  定时待发布
+                                </Badge>
+                              ) : (
+                                <Badge variant="success" className="text-[11px]">
+                                  已上线
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
                           <TableCell>
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5 max-w-[180px]">
                               <Badge variant="outline">
                                 {HOME_CARD_TYPE_LABELS[card.type] ?? card.type}
                               </Badge>
@@ -570,60 +581,169 @@ export function HomeCardsClient({
                             </div>
                           </TableCell>
                           <TableCell className="max-w-md">
-                            <div className="flex items-start gap-3">
-                              {img ? (
-                                <img
-                                  src={img}
-                                  alt={title}
-                                  className="h-11 w-16 shrink-0 rounded object-cover border"
-                                />
-                              ) : null}
-                              <div className="min-w-0">
-                                <div className="font-medium truncate">
-                                  {title}
-                                  {card.data?.author ? (
-                                    <span className="text-muted-foreground font-normal">
-                                      {' '}
-                                      · {String(card.data.author)}
-                                    </span>
+                            {card.type === 'readRank' ? (
+                              <div className="space-y-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-medium inline-flex items-center gap-1.5">
+                                    <Trophy className="size-3.5 text-amber-600" />
+                                    {title}
+                                  </span>
+                                  {desc ? (
+                                    <span className="text-xs text-muted-foreground">{desc}</span>
                                   ) : null}
+                                  <Badge variant="secondary" className="text-[11px]">
+                                    {readRankEntries.length > 0
+                                      ? `${readRankEntries.length} 人上榜`
+                                      : '暂无上榜'}
+                                  </Badge>
                                 </div>
-                                {desc ? (
-                                  <div className="text-xs text-muted-foreground">{desc}</div>
-                                ) : null}
-                                {content ? (
-                                  <div className="text-xs text-muted-foreground line-clamp-1 mt-0.5 font-serif">
-                                    {content}
+
+                                {readRankEntries.length > 0 ? (
+                                  <div className="space-y-1 rounded-md border bg-muted/30 p-2">
+                                    {readRankEntries.slice(0, 5).map((entry, idx) => {
+                                      const name = entry.user?.username || `用户 #${entry.uid}`
+                                      return (
+                                        <div
+                                          key={`${entry.uid}-${idx}`}
+                                          className="flex items-center justify-between gap-2 text-xs"
+                                        >
+                                          <div className="flex items-center gap-2 min-w-0">
+                                            <span
+                                              className={
+                                                entry.score <= 3
+                                                  ? 'w-5 text-center font-semibold text-amber-700 tabular-nums'
+                                                  : 'w-5 text-center text-muted-foreground tabular-nums'
+                                              }
+                                            >
+                                              #{entry.score}
+                                            </span>
+                                            <div className="size-5 shrink-0 overflow-hidden rounded-full bg-secondary flex items-center justify-center text-[10px]">
+                                              {entry.user?.avatar ? (
+                                                <img
+                                                  src={entry.user.avatar}
+                                                  alt={name}
+                                                  className="size-full object-cover"
+                                                />
+                                              ) : (
+                                                name.slice(0, 1)
+                                              )}
+                                            </div>
+                                            <span className="truncate font-medium text-foreground">
+                                              {name}
+                                            </span>
+                                          </div>
+                                          <div className="shrink-0 text-muted-foreground tabular-nums">
+                                            <span className="font-medium text-foreground">
+                                              {entry.count}
+                                            </span>{' '}
+                                            首
+                                            {entry.minute > 0 ? (
+                                              <span className="ml-1.5 text-[11px]">
+                                                ({entry.minute} 分钟)
+                                              </span>
+                                            ) : null}
+                                          </div>
+                                        </div>
+                                      )
+                                    })}
+                                    {readRankEntries.length > 5 ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openPreviewFor(card._id)}
+                                        className="w-full pt-1 text-center text-[11px] text-primary hover:underline cursor-pointer"
+                                      >
+                                        还有 {readRankEntries.length - 5} 位上榜用户，点击预览全部
+                                      </button>
+                                    ) : null}
                                   </div>
                                 ) : null}
                               </div>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                            {formatDateTime(card.createAt)}
+                            ) : (
+                              <div className="flex items-start gap-3">
+                                {img ? (
+                                  <img
+                                    src={img}
+                                    alt={title}
+                                    className="h-11 w-16 shrink-0 rounded object-cover border"
+                                  />
+                                ) : null}
+                                <div className="min-w-0">
+                                  <div className="font-medium truncate">
+                                    {title}
+                                    {card.type === 'kr' && poetryTitle ? (
+                                      <span className="text-foreground/80 font-normal">
+                                        {' '}
+                                        · 《{poetryTitle}》
+                                      </span>
+                                    ) : null}
+                                    {card.type === 'hotPost' && hotPostAuthor?.username ? (
+                                      <span className="text-muted-foreground font-normal">
+                                        {' '}
+                                        · {hotPostAuthor.username}
+                                      </span>
+                                    ) : card.data?.author ? (
+                                      <span className="text-muted-foreground font-normal">
+                                        {' '}
+                                        · {String(card.data.author)}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  {desc ? (
+                                    <div className="text-xs text-muted-foreground">{desc}</div>
+                                  ) : null}
+                                  {content ? (
+                                    <div className="text-xs text-muted-foreground line-clamp-1 mt-0.5 font-serif">
+                                      {content}
+                                    </div>
+                                  ) : null}
+                                  {hotPostPoetry?.title ? (
+                                    <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
+                                      关联诗词：《{hotPostPoetry.title}》
+                                      {hotPostPoetry.author ? ` · ${hotPostPoetry.author}` : ''}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Switch
-                                checked={card.status === 1}
-                                disabled={isPending}
-                                onCheckedChange={(checked) => handleToggleCard(card, checked)}
-                              />
-                              <span className="text-xs text-muted-foreground">
-                                {card.status === 1 ? '在线' : '下线'}
-                              </span>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleDeleteCard(card.id)}
+                            <Switch
+                              checked={card.status === 1}
                               disabled={isPending}
-                              title="删除卡片"
-                            >
-                              <Trash2 className="size-4 text-destructive" />
-                            </Button>
+                              onCheckedChange={(checked) => handleToggleCard(card, checked)}
+                            />
+                          </TableCell>
+                          <TableCell className="text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <Button
+                                variant={isPreviewSelected ? 'secondary' : 'ghost'}
+                                size="icon"
+                                onClick={() => openPreviewFor(card._id)}
+                                title="在 iOS 预览面板查看"
+                              >
+                                <Eye className="size-4" />
+                              </Button>
+                              {card.type === 'kr' ? (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => openEditKrDialog(card)}
+                                  disabled={isPending}
+                                  title="编辑五时一刻卡片"
+                                >
+                                  <Pencil className="size-4" />
+                                </Button>
+                              ) : null}
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleDeleteCard(card)}
+                                disabled={isPending}
+                                title="删除卡片"
+                              >
+                                <Trash2 className="size-4 text-destructive" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       )
@@ -637,193 +757,265 @@ export function HomeCardsClient({
                 totalPages={cardsResult.totalPages}
                 total={cardsResult.total}
                 buildHref={(p) => {
-                  const sp = new URLSearchParams({ tab: 'cards', page: String(p) })
+                  const sp = new URLSearchParams({ page: String(p) })
                   if (filters.type) sp.set('type', filters.type)
-                  if (filters.status) sp.set('status', filters.status)
+                  if (filters.visibility && filters.visibility !== 'all') {
+                    sp.set('visibility', filters.visibility)
+                  }
+                  if (filters.search) sp.set('search', filters.search)
                   return `/home-cards?${sp.toString()}`
                 }}
               />
             </CardContent>
           </Card>
-        </TabsContent>
-      </Tabs>
+        </div>
 
-      {/* Create / Edit Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        {/* Sticky Right-Side iOS Preview Panel (xl+ desktop) */}
+        {previewOpen ? (
+          <aside className="hidden xl:block sticky top-6">
+            <Card>
+              <CardContent className="pt-5">{previewPanelBody}</CardContent>
+            </Card>
+          </aside>
+        ) : null}
+      </div>
+
+      {/* Mobile / Narrow Screen iOS Preview Modal (< xl) */}
+      <Dialog
+        open={previewOpen && isCompactViewport}
+        onOpenChange={(open) => {
+          if (!open) setPreviewOpen(false)
+        }}
+      >
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{form.id === null ? '新建五时一刻排期' : `编辑排期 #${form.id}`}</DialogTitle>
+            <DialogTitle>iOS 卡片效果预览</DialogTitle>
+            <DialogDescription>模拟 iOS 端「今日」首页卡片与背景色过渡</DialogDescription>
+          </DialogHeader>
+          {previewPanelBody}
+        </DialogContent>
+      </Dialog>
+
+      {/* Create / Edit Kr Card Dialog (with Live iOS Preview) */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-5xl">
+          <DialogHeader>
+            <DialogTitle>
+              {form.cardId === null ? '新建五时一刻卡片' : '编辑五时一刻卡片'}
+            </DialogTitle>
             <DialogDescription>
-              填写诗词标题与作者需与诗词库保持一致，便于定时任务或一键发布时自动关联原诗。
+              选择未来日期即可定时排期（朝 05:15 / 夕 17:15 自动上线），或勾选「立即发布」立刻展示在首页。
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-4 py-2">
-            {dialogError ? <Alert variant="destructive">{dialogError}</Alert> : null}
+          <div className="grid gap-6 py-2 lg:grid-cols-[minmax(0,1fr)_328px] items-start">
+            <div className="grid gap-4">
+              {dialogError ? <Alert variant="destructive">{dialogError}</Alert> : null}
 
-            <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <Label>时段</Label>
-                <Select
-                  value={form.mode}
-                  onValueChange={(v) => setForm((f) => ({ ...f, mode: v === '夕' ? '夕' : '朝' }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="朝">朝（05:15）</SelectItem>
-                    <SelectItem value="夕">夕（17:15）</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="kr-date">排期日期</Label>
-                <Input
-                  id="kr-date"
-                  type="date"
-                  value={form.dateInput}
-                  onChange={(e) => setForm((f) => ({ ...f, dateInput: e.target.value }))}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>文字渲染位置 (side)</Label>
-                <Select
-                  value={form.side}
-                  onValueChange={(v) =>
-                    setForm((f) => ({ ...f, side: v === 'left' ? 'left' : 'right' }))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="right">右侧 (right)</SelectItem>
-                    <SelectItem value="left">左侧 (left)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="kr-title">诗词标题</Label>
-                <Input
-                  id="kr-title"
-                  placeholder="例如：静夜思"
-                  value={form.title}
-                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="kr-author">作者</Label>
-                <Input
-                  id="kr-author"
-                  placeholder="例如：李白"
-                  value={form.author}
-                  onChange={(e) => setForm((f) => ({ ...f, author: e.target.value }))}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="kr-content">摘录诗句（每行一句）</Label>
-              <Textarea
-                id="kr-content"
-                rows={4}
-                placeholder={'床前明月光\n疑是地上霜'}
-                value={form.contentText}
-                onChange={(e) => setForm((f) => ({ ...f, contentText: e.target.value }))}
-                className="font-serif"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="kr-color">首页背景色（可选，留空使用 App 默认主题背景）</Label>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="color"
-                  aria-label="选择背景色"
-                  value={
-                    HEX_COLOR_REGEX.test(form.color.trim())
-                      ? form.color.trim().startsWith('#')
-                        ? form.color.trim()
-                        : `#${form.color.trim()}`
-                      : '#EEE6D4'
-                  }
-                  onChange={(e) => setForm((f) => ({ ...f, color: e.target.value.toUpperCase() }))}
-                  className="h-9 w-11 cursor-pointer rounded-md border border-input bg-card p-1"
-                />
-                <Input
-                  id="kr-color"
-                  placeholder="例如：#EEE6D4（留空为默认）"
-                  value={form.color}
-                  onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
-                  className="w-48 font-mono"
-                />
-                {form.color ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setForm((f) => ({ ...f, color: '' }))}
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label>时段 (mode)</Label>
+                  <Select
+                    value={form.mode}
+                    onValueChange={(v) => setForm((f) => ({ ...f, mode: v === '夕' ? '夕' : '朝' }))}
                   >
-                    清除（使用默认）
-                  </Button>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-xs text-muted-foreground mr-1">常用色：</span>
-                {PRESET_COLORS.map((preset) => (
-                  <button
-                    key={preset.hex}
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, color: preset.hex }))}
-                    className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-0.5 text-xs hover:bg-accent cursor-pointer"
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="朝">朝（05:15）</SelectItem>
+                      <SelectItem value="夕">夕（17:15）</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="kr-date">发布日期 (dateid)</Label>
+                  <Input
+                    id="kr-date"
+                    type="date"
+                    disabled={form.publishImmediately}
+                    value={form.dateInput}
+                    onChange={(e) => setForm((f) => ({ ...f, dateInput: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>文字渲染位置 (side)</Label>
+                  <Select
+                    value={form.side}
+                    onValueChange={(v) =>
+                      setForm((f) => ({ ...f, side: v === 'left' ? 'left' : 'right' }))
+                    }
                   >
-                    <span
-                      className="size-3 rounded-full border border-black/15"
-                      style={{ backgroundColor: preset.hex }}
-                    />
-                    {preset.label}
-                  </button>
-                ))}
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="right">右侧 (right)</SelectItem>
+                      <SelectItem value="left">左侧 (left)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-            </div>
 
-            <div className="space-y-2">
-              <Label>配图（可选）</Label>
-              <ImageUploader
-                value={form.image}
-                onChange={(url) => setForm((f) => ({ ...f, image: url }))}
-                onUploadingChange={setUploading}
-                folder="kr"
-                cosEnabled={cosEnabled}
-                disabled={isPending}
-              />
-            </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/35 px-3 py-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <Clock className="size-3.5" />
+                  {scheduledPublishLabel}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id="kr-publish-now"
+                    checked={form.publishImmediately}
+                    onCheckedChange={(checked) =>
+                      setForm((f) => ({ ...f, publishImmediately: checked }))
+                    }
+                  />
+                  <Label htmlFor="kr-publish-now" className="text-xs cursor-pointer">
+                    立即发布（使用当前时间）
+                  </Label>
+                </div>
+              </div>
 
-            {form.id !== null ? (
-              <div className="flex items-center justify-between rounded-lg border px-3 py-2">
-                <Label htmlFor="kr-status" className="cursor-pointer">
-                  启用该排期
-                </Label>
-                <Switch
-                  id="kr-status"
-                  checked={form.status === 1}
-                  onCheckedChange={(checked) => setForm((f) => ({ ...f, status: checked ? 1 : 0 }))}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="kr-title">诗词标题（用于关联诗词库）</Label>
+                  <Input
+                    id="kr-title"
+                    placeholder="例如：静夜思"
+                    value={form.poetryTitle}
+                    onChange={(e) => setForm((f) => ({ ...f, poetryTitle: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="kr-author">作者</Label>
+                  <Input
+                    id="kr-author"
+                    placeholder="例如：李白"
+                    value={form.author}
+                    onChange={(e) => setForm((f) => ({ ...f, author: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="kr-desc">副标题 / 农历节气（可选，留空按发布日期自动生成）</Label>
+                <Input
+                  id="kr-desc"
+                  placeholder="留空自动计算，例如：丙午年十一月初六"
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                 />
               </div>
-            ) : null}
+
+              <div className="space-y-2">
+                <Label htmlFor="kr-content">摘录诗句（每行一句）</Label>
+                <Textarea
+                  id="kr-content"
+                  rows={4}
+                  placeholder={'床前明月光\n疑是地上霜'}
+                  value={form.contentText}
+                  onChange={(e) => setForm((f) => ({ ...f, contentText: e.target.value }))}
+                  className="font-serif"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="kr-color">首页背景色（可选，留空使用 App 默认主题背景）</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="选择背景色"
+                    value={
+                      HEX_COLOR_REGEX.test(form.color.trim())
+                        ? form.color.trim().startsWith('#')
+                          ? form.color.trim()
+                          : `#${form.color.trim()}`
+                        : '#EEE6D4'
+                    }
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, color: e.target.value.toUpperCase() }))
+                    }
+                    className="h-9 w-11 cursor-pointer rounded-md border border-input bg-card p-1"
+                  />
+                  <Input
+                    id="kr-color"
+                    placeholder="例如：#EEE6D4（留空为默认）"
+                    value={form.color}
+                    onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
+                    className="w-48 font-mono"
+                  />
+                  {form.color ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setForm((f) => ({ ...f, color: '' }))}
+                    >
+                      清除（使用默认）
+                    </Button>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="text-xs text-muted-foreground mr-1">常用色：</span>
+                  {PRESET_COLORS.map((preset) => (
+                    <button
+                      key={preset.hex}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, color: preset.hex }))}
+                      className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-0.5 text-xs hover:bg-accent cursor-pointer"
+                    >
+                      <span
+                        className="size-3 rounded-full border border-black/15"
+                        style={{ backgroundColor: preset.hex }}
+                      />
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>配图（可选）</Label>
+                <ImageUploader
+                  value={form.image}
+                  onChange={(url) => setForm((f) => ({ ...f, image: url }))}
+                  onUploadingChange={setUploading}
+                  folder="kr"
+                  cosEnabled={cosEnabled}
+                  disabled={isPending}
+                />
+              </div>
+
+              {form.cardId !== null ? (
+                <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+                  <Label htmlFor="kr-status" className="cursor-pointer">
+                    启用该卡片
+                  </Label>
+                  <Switch
+                    id="kr-status"
+                    checked={form.status === 1}
+                    onCheckedChange={(checked) =>
+                      setForm((f) => ({ ...f, status: checked ? 1 : 0 }))
+                    }
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            {/* Live iOS Preview inside Dialog */}
+            <div className="flex flex-col items-center gap-2 rounded-xl border bg-muted/30 p-3">
+              <p className="text-xs font-medium text-muted-foreground">iOS 实时预览</p>
+              <IosPhonePreview card={liveFormPreviewCard} />
+            </div>
           </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>
               取消
             </Button>
-            <Button onClick={handleSaveKrPre} disabled={isPending || uploading}>
+            <Button onClick={handleSaveKrCard} disabled={isPending || uploading}>
               {isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-              保存排期
+              保存卡片
             </Button>
           </DialogFooter>
         </DialogContent>

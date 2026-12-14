@@ -33,6 +33,25 @@ export function getTodayDateId(utcOffsetHours = 8, now: Date = new Date()): numb
   return y * 10000 + m * 100 + d
 }
 
+/**
+ * Compute the UTC `Date` when a "五时一刻" (`kr`) card for `(dateid, mode)` goes live:
+ *  - `朝`: 05:15:00 UTC+8
+ *  - `夕`: 17:15:00 UTC+8
+ */
+export function computeKrPublishAt(dateid: number, mode: string, utcOffsetHours = 8): Date {
+  const str = String(dateid).trim()
+  if (!/^\d{8}$/.test(str)) {
+    throw new Error(`Invalid dateid "${dateid}"`)
+  }
+  const year = Number(str.slice(0, 4))
+  const month = Number(str.slice(4, 6))
+  const day = Number(str.slice(6, 8))
+  const hour = mode === '夕' ? 17 : 5
+  const minute = 15
+  const utcMs = Date.UTC(year, month - 1, day, hour - utcOffsetHours, minute, 0, 0)
+  return new Date(utcMs)
+}
+
 /** Format a Date / ISO string / unix ms timestamp into a readable `YYYY-MM-DD HH:mm` string (UTC+8). */
 export function formatDateTime(
   value: Date | string | number | null | undefined,
