@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import {
   computeKrPublishAt,
+  extractKrColor,
   formatDateId,
   formatDateTime,
   getTodayDateId,
@@ -97,16 +98,27 @@ interface KrCardFormState {
   contentText: string
   image: string
   side: KrSide
-  color: string
+  color: {
+    background: string
+    text: string
+  }
   status: number
 }
 
-const PRESET_COLORS = [
+const PRESET_BACKGROUND_COLORS = [
   { label: '宣纸', hex: '#EEE6D4' },
   { label: '天青', hex: '#E6F0F2' },
   { label: '竹青', hex: '#E8F0E8' },
   { label: '藕荷', hex: '#F2EBF0' },
   { label: '黛蓝', hex: '#DCE4EE' },
+] as const
+
+const PRESET_TEXT_COLORS = [
+  { label: '墨黑', hex: '#242424' },
+  { label: '月白', hex: '#FFFFFF' },
+  { label: '素灰', hex: '#F5F5F0' },
+  { label: '黛青', hex: '#2C3E50' },
+  { label: '赭褐', hex: '#4A3728' },
 ] as const
 
 function createEmptyForm(): KrCardFormState {
@@ -121,7 +133,10 @@ function createEmptyForm(): KrCardFormState {
     contentText: '',
     image: '',
     side: 'right',
-    color: '',
+    color: {
+      background: '',
+      text: '',
+    },
     status: 1,
   }
 }
@@ -220,6 +235,7 @@ export function HomeCardsClient({ cardsResult, cosEnabled, nowMs, filters }: Pro
     const rawContent = Array.isArray(card.data?.content)
       ? (card.data.content as unknown[]).map((line) => String(line))
       : []
+    const parsedColor = extractKrColor(card.data?.color)
     setForm({
       cardId: card._id,
       mode: card.data?.mode === '夕' ? '夕' : '朝',
@@ -231,7 +247,10 @@ export function HomeCardsClient({ cardsResult, cosEnabled, nowMs, filters }: Pro
       contentText: rawContent.join('\n'),
       image: typeof card.data?.image === 'string' ? card.data.image : '',
       side: card.data?.side === 'left' ? 'left' : 'right',
-      color: typeof card.data?.color === 'string' ? card.data.color : '',
+      color: {
+        background: parsedColor.background ?? '',
+        text: parsedColor.text ?? '',
+      },
       status: card.status,
     })
     setDialogError(null)
@@ -364,28 +383,37 @@ export function HomeCardsClient({ cardsResult, cosEnabled, nowMs, filters }: Pro
 
       <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
         {activePreviewEntry.payload.type === 'kr' ? (
-          <>
-            <Badge variant="outline">
-              位置：
-              {activePreviewEntry.payload.data?.side === 'left' ? '左侧 (left)' : '右侧 (right)'}
-            </Badge>
-            <Badge variant="outline" className="gap-1.5 font-mono">
-              <span
-                className="size-2.5 rounded-full border border-black/15"
-                style={{
-                  backgroundColor:
-                    typeof activePreviewEntry.payload.data?.color === 'string' &&
-                    HEX_COLOR_REGEX.test(activePreviewEntry.payload.data.color.trim())
-                      ? activePreviewEntry.payload.data.color
-                      : '#F4F4F4',
-                }}
-              />
-              {typeof activePreviewEntry.payload.data?.color === 'string' &&
-              activePreviewEntry.payload.data.color
-                ? activePreviewEntry.payload.data.color
-                : '默认主题色'}
-            </Badge>
-          </>
+          (() => {
+            const previewColor = extractKrColor(activePreviewEntry.payload.data?.color)
+            return (
+              <>
+                <Badge variant="outline">
+                  位置：
+                  {activePreviewEntry.payload.data?.side === 'left' ? '左侧 (left)' : '右侧 (right)'}
+                </Badge>
+                <Badge variant="outline" className="gap-1.5 font-mono">
+                  <span
+                    className="size-2.5 rounded-full border border-black/15"
+                    style={{
+                      backgroundColor: previewColor.background ?? '#F4F4F4',
+                    }}
+                  />
+                  {previewColor.background ? `背景 ${previewColor.background}` : '默认背景色'}
+                </Badge>
+                {previewColor.text ? (
+                  <Badge variant="outline" className="gap-1.5 font-mono">
+                    <span
+                      className="size-2.5 rounded-full border border-black/15"
+                      style={{
+                        backgroundColor: previewColor.text,
+                      }}
+                    />
+                    文字 {previewColor.text}
+                  </Badge>
+                ) : null}
+              </>
+            )
+          })()
         ) : activePreviewEntry.payload.type === 'readRank' ? (
           <Badge variant="outline">
             上榜人数：{extractReadRankEntries(activePreviewEntry.payload.data).length} 人
@@ -564,20 +592,39 @@ export function HomeCardsClient({ cardsResult, cosEnabled, nowMs, filters }: Pro
                                   {KR_SIDE_LABELS[card.data.side]}
                                 </Badge>
                               ) : null}
-                              {card.type === 'kr' &&
-                              typeof card.data?.color === 'string' &&
-                              card.data.color ? (
-                                <span
-                                  className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
-                                  title={`首页背景色 ${card.data.color}`}
-                                >
-                                  <span
-                                    className="size-3 rounded-full border border-black/15 shrink-0"
-                                    style={{ backgroundColor: card.data.color }}
-                                  />
-                                  {card.data.color}
-                                </span>
-                              ) : null}
+                              {card.type === 'kr'
+                                ? (() => {
+                                    const cardColor = extractKrColor(card.data?.color)
+                                    return (
+                                      <>
+                                        {cardColor.background ? (
+                                          <span
+                                            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                                            title={`首页背景色 ${cardColor.background}`}
+                                          >
+                                            <span
+                                              className="size-3 rounded-full border border-black/15 shrink-0"
+                                              style={{ backgroundColor: cardColor.background }}
+                                            />
+                                            背景 {cardColor.background}
+                                          </span>
+                                        ) : null}
+                                        {cardColor.text ? (
+                                          <span
+                                            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                                            title={`文字颜色 ${cardColor.text}`}
+                                          >
+                                            <span
+                                              className="size-3 rounded-full border border-black/15 shrink-0"
+                                              style={{ backgroundColor: cardColor.text }}
+                                            />
+                                            文字 {cardColor.text}
+                                          </span>
+                                        ) : null}
+                                      </>
+                                    )
+                                  })()
+                                : null}
                             </div>
                           </TableCell>
                           <TableCell className="max-w-md">
@@ -920,48 +967,130 @@ export function HomeCardsClient({ cardsResult, cosEnabled, nowMs, filters }: Pro
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="kr-color">首页背景色（可选，留空使用 App 默认主题背景）</Label>
+                <Label htmlFor="kr-color-bg">首页背景色（可选，留空使用 App 默认主题背景）</Label>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="color"
-                    aria-label="选择背景色"
+                    aria-label="选择首页背景色"
                     value={
-                      HEX_COLOR_REGEX.test(form.color.trim())
-                        ? form.color.trim().startsWith('#')
-                          ? form.color.trim()
-                          : `#${form.color.trim()}`
+                      HEX_COLOR_REGEX.test(form.color.background.trim())
+                        ? form.color.background.trim().startsWith('#')
+                          ? form.color.background.trim()
+                          : `#${form.color.background.trim()}`
                         : '#EEE6D4'
                     }
                     onChange={(e) =>
-                      setForm((f) => ({ ...f, color: e.target.value.toUpperCase() }))
+                      setForm((f) => ({
+                        ...f,
+                        color: { ...f.color, background: e.target.value.toUpperCase() },
+                      }))
                     }
                     className="h-9 w-11 cursor-pointer rounded-md border border-input bg-card p-1"
                   />
                   <Input
-                    id="kr-color"
+                    id="kr-color-bg"
                     placeholder="例如：#EEE6D4（留空为默认）"
-                    value={form.color}
-                    onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
+                    value={form.color.background}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        color: { ...f.color, background: e.target.value },
+                      }))
+                    }
                     className="w-48 font-mono"
                   />
-                  {form.color ? (
+                  {form.color.background ? (
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => setForm((f) => ({ ...f, color: '' }))}
+                      onClick={() =>
+                        setForm((f) => ({ ...f, color: { ...f.color, background: '' } }))
+                      }
                     >
                       清除（使用默认）
                     </Button>
                   ) : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                  <span className="text-xs text-muted-foreground mr-1">常用色：</span>
-                  {PRESET_COLORS.map((preset) => (
+                  <span className="text-xs text-muted-foreground mr-1">常用背景色：</span>
+                  {PRESET_BACKGROUND_COLORS.map((preset) => (
                     <button
                       key={preset.hex}
                       type="button"
-                      onClick={() => setForm((f) => ({ ...f, color: preset.hex }))}
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          color: { ...f.color, background: preset.hex },
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-0.5 text-xs hover:bg-accent cursor-pointer"
+                    >
+                      <span
+                        className="size-3 rounded-full border border-black/15"
+                        style={{ backgroundColor: preset.hex }}
+                      />
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="kr-color-text">
+                  诗句与作者文字色（可选，留空使用 App 默认文字色）
+                </Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="选择文字颜色"
+                    value={
+                      HEX_COLOR_REGEX.test(form.color.text.trim())
+                        ? form.color.text.trim().startsWith('#')
+                          ? form.color.text.trim()
+                          : `#${form.color.text.trim()}`
+                        : '#242424'
+                    }
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        color: { ...f.color, text: e.target.value.toUpperCase() },
+                      }))
+                    }
+                    className="h-9 w-11 cursor-pointer rounded-md border border-input bg-card p-1"
+                  />
+                  <Input
+                    id="kr-color-text"
+                    placeholder="例如：#FFFFFF（留空为默认）"
+                    value={form.color.text}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        color: { ...f.color, text: e.target.value },
+                      }))
+                    }
+                    className="w-48 font-mono"
+                  />
+                  {form.color.text ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setForm((f) => ({ ...f, color: { ...f.color, text: '' } }))}
+                    >
+                      清除（使用默认）
+                    </Button>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="text-xs text-muted-foreground mr-1">常用文字色：</span>
+                  {PRESET_TEXT_COLORS.map((preset) => (
+                    <button
+                      key={preset.hex}
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => ({ ...f, color: { ...f.color, text: preset.hex } }))
+                      }
                       className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-0.5 text-xs hover:bg-accent cursor-pointer"
                     >
                       <span

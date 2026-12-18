@@ -28,6 +28,11 @@ export const KR_SIDE_LABELS: Record<KrSide, string> = {
 
 export const HEX_COLOR_REGEX = /^#?[0-9a-fA-F]{6}$/
 
+export interface KrColor {
+  background?: string
+  text?: string
+}
+
 /**
  * Normalize a 6-digit hex color string (e.g. `eee6d4` or `#eee6d4`) into `#EEE6D4`.
  * Returns `undefined` for empty/blank input and `null` when invalid.
@@ -39,6 +44,31 @@ export function normalizeHexColor(input: string | null | undefined): string | un
   if (!HEX_COLOR_REGEX.test(trimmed)) return null
   const hex = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed
   return `#${hex.toUpperCase()}`
+}
+
+/**
+ * Read `color` from a Kr card `data` object (supports both `{ background, text }`
+ * and legacy plain hex string values, which map to `{ background }`).
+ */
+export function extractKrColor(raw: unknown): KrColor {
+  if (typeof raw === 'string') {
+    const background = normalizeHexColor(raw)
+    return background ? { background } : {}
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {}
+  }
+  const record = raw as Record<string, unknown>
+  const result: KrColor = {}
+  if (typeof record.background === 'string') {
+    const background = normalizeHexColor(record.background)
+    if (background) result.background = background
+  }
+  if (typeof record.text === 'string') {
+    const text = normalizeHexColor(record.text)
+    if (text) result.text = text
+  }
+  return result
 }
 
 export const USER_ROLE = {

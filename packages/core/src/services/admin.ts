@@ -2,6 +2,7 @@ import mongoose, { type QueryFilter } from 'mongoose'
 import {
   COMMENT_STATUS,
   computeKrPublishAt,
+  extractKrColor,
   getTodayDateId,
   HOME_CARD_STATUS,
   normalizeHexColor,
@@ -13,6 +14,7 @@ import {
   type AdminSessionUser,
   type CommentDTO,
   type HomeCardDTO,
+  type KrColor,
   type KrSide,
   type PaginatedResult,
   type PoetryDTO,
@@ -376,15 +378,26 @@ export async function createKrCardAdmin(input: {
   description?: string
   image?: string
   side?: KrSide
-  color?: string
+  color?: KrColor
   status?: number
 }): Promise<HomeCardDTO> {
   await connectDB()
 
-  const normalizedColor = normalizeHexColor(input.color)
-  if (normalizedColor === null) {
+  const normalizedBg = normalizeHexColor(input.color?.background)
+  if (normalizedBg === null) {
     throw new Error('背景色格式无效，请使用 6 位十六进制颜色值（如 #EEE6D4）')
   }
+  const normalizedText = normalizeHexColor(input.color?.text)
+  if (normalizedText === null) {
+    throw new Error('文字颜色格式无效，请使用 6 位十六进制颜色值（如 #242424）')
+  }
+  const normalizedColor: KrColor | undefined =
+    normalizedBg || normalizedText
+      ? {
+          ...(normalizedBg ? { background: normalizedBg } : {}),
+          ...(normalizedText ? { text: normalizedText } : {}),
+        }
+      : undefined
 
   const poetryTitle = input.poetryTitle.trim()
   const author = input.author.trim()
@@ -427,7 +440,7 @@ export async function updateKrCardAdmin(
     description?: string
     image?: string
     side?: KrSide
-    color?: string
+    color?: KrColor
     status?: number
   }
 ): Promise<HomeCardDTO | null> {
@@ -497,12 +510,31 @@ export async function updateKrCardAdmin(
   }
 
   if (input.color !== undefined) {
-    const normalizedColor = normalizeHexColor(input.color)
-    if (normalizedColor === null) {
-      throw new Error('背景色格式无效，请使用 6 位十六进制颜色值（如 #EEE6D4）')
+    const nextColor: KrColor = extractKrColor(nextData.color)
+    if (input.color.background !== undefined) {
+      const normalizedBg = normalizeHexColor(input.color.background)
+      if (normalizedBg === null) {
+        throw new Error('背景色格式无效，请使用 6 位十六进制颜色值（如 #EEE6D4）')
+      }
+      if (normalizedBg) {
+        nextColor.background = normalizedBg
+      } else {
+        delete nextColor.background
+      }
     }
-    if (normalizedColor) {
-      nextData.color = normalizedColor
+    if (input.color.text !== undefined) {
+      const normalizedText = normalizeHexColor(input.color.text)
+      if (normalizedText === null) {
+        throw new Error('文字颜色格式无效，请使用 6 位十六进制颜色值（如 #242424）')
+      }
+      if (normalizedText) {
+        nextColor.text = normalizedText
+      } else {
+        delete nextColor.text
+      }
+    }
+    if (nextColor.background || nextColor.text) {
+      nextData.color = nextColor
     } else {
       delete nextData.color
     }

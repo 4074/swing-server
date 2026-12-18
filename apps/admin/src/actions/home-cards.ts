@@ -12,6 +12,11 @@ export interface ActionResult<T = undefined> {
   data?: T
 }
 
+const krColorSchema = z.object({
+  background: z.string().trim().optional(),
+  text: z.string().trim().optional(),
+})
+
 const krCardSchema = z.object({
   mode: z.enum(['朝', '夕']),
   poetryTitle: z.string().trim().min(1, '请输入诗词标题'),
@@ -22,7 +27,7 @@ const krCardSchema = z.object({
   contentText: z.string().trim().min(1, '请输入诗句内容（每行一句）'),
   image: z.string().trim().optional(),
   side: z.enum(['left', 'right']).default('right'),
-  color: z.string().trim().optional(),
+  color: krColorSchema.optional(),
   status: z.number().int().min(0).max(1).optional(),
 })
 
@@ -53,9 +58,13 @@ export async function createKrCardAction(
       return { ok: false, message: '请至少输入一句诗词内容' }
     }
 
-    const normalizedColor = normalizeHexColor(parsed.data.color)
-    if (normalizedColor === null) {
+    const normalizedBackground = normalizeHexColor(parsed.data.color?.background)
+    if (normalizedBackground === null) {
       return { ok: false, message: '背景色格式无效，请使用 6 位十六进制颜色值（如 #EEE6D4）' }
+    }
+    const normalizedText = normalizeHexColor(parsed.data.color?.text)
+    if (normalizedText === null) {
+      return { ok: false, message: '文字颜色格式无效，请使用 6 位十六进制颜色值（如 #242424）' }
     }
 
     const created = await AdminService.createKrCardAdmin({
@@ -68,7 +77,13 @@ export async function createKrCardAction(
       description: parsed.data.description,
       image: parsed.data.image || undefined,
       side: parsed.data.side,
-      color: normalizedColor,
+      color:
+        normalizedBackground || normalizedText
+          ? {
+              ...(normalizedBackground ? { background: normalizedBackground } : {}),
+              ...(normalizedText ? { text: normalizedText } : {}),
+            }
+          : undefined,
       status: parsed.data.status,
     })
 
@@ -105,9 +120,13 @@ export async function updateKrCardAction(
       return { ok: false, message: '请至少输入一句诗词内容' }
     }
 
-    const normalizedColor = normalizeHexColor(parsed.data.color)
-    if (normalizedColor === null) {
+    const normalizedBackground = normalizeHexColor(parsed.data.color?.background)
+    if (normalizedBackground === null) {
       return { ok: false, message: '背景色格式无效，请使用 6 位十六进制颜色值（如 #EEE6D4）' }
+    }
+    const normalizedText = normalizeHexColor(parsed.data.color?.text)
+    if (normalizedText === null) {
+      return { ok: false, message: '文字颜色格式无效，请使用 6 位十六进制颜色值（如 #242424）' }
     }
 
     const updated = await AdminService.updateKrCardAdmin(cardId, {
@@ -120,7 +139,10 @@ export async function updateKrCardAction(
       description: parsed.data.description ?? '',
       image: parsed.data.image ?? '',
       side: parsed.data.side,
-      color: normalizedColor ?? '',
+      color: {
+        background: normalizedBackground ?? '',
+        text: normalizedText ?? '',
+      },
       status: parsed.data.status,
     })
 

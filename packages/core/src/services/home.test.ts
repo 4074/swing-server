@@ -57,7 +57,10 @@ describe('HomeService.list', () => {
           content: ['举头望明月', '低头思故乡'],
           image: SAMPLE_IMAGE_URL,
           side: 'left',
-          color: '#EEE6D4',
+          color: {
+            background: '#EEE6D4',
+            text: '#242424',
+          },
         },
       }),
     ]
@@ -82,7 +85,7 @@ describe('HomeService.list', () => {
     assert.equal(result[1].publishAt, pub2.getTime())
     assert.equal(result[1].data.image, SAMPLE_IMAGE_URL)
     assert.equal(result[1].data.side, 'left')
-    assert.equal(result[1].data.color, '#EEE6D4')
+    assert.deepEqual(result[1].data.color, { background: '#EEE6D4', text: '#242424' })
   })
 
   it('supports before and after publishAt cursors bounded by now', async () => {
@@ -145,8 +148,10 @@ describe('HomeService.createKr & create:kr CLI parsing', () => {
       SAMPLE_IMAGE_URL,
       '--side',
       'left',
-      '--color',
+      '--color-background',
       'eee6d4',
+      '--color-text',
+      '242424',
     ])
 
     assert.equal(parsed.help, false)
@@ -159,7 +164,10 @@ describe('HomeService.createKr & create:kr CLI parsing', () => {
         dateid: 20261220,
         image: SAMPLE_IMAGE_URL,
         side: 'left',
-        color: '#EEE6D4',
+        color: {
+          background: '#EEE6D4',
+          text: '#242424',
+        },
       })
     }
 
@@ -192,10 +200,26 @@ describe('HomeService.createKr & create:kr CLI parsing', () => {
           '孟浩然',
           '-c',
           '春眠不觉晓',
-          '--color',
+          '--color-background',
           'invalid',
         ]),
-      /color/
+      /color-background/
+    )
+    assert.throws(
+      () =>
+        parseCreateKrArgs([
+          '-m',
+          '朝',
+          '-t',
+          '春晓',
+          '-a',
+          '孟浩然',
+          '-c',
+          '春眠不觉晓',
+          '--color-text',
+          'invalid',
+        ]),
+      /color-text/
     )
   })
 
@@ -216,7 +240,10 @@ describe('HomeService.createKr & create:kr CLI parsing', () => {
       dateid: 20261220,
       image: SAMPLE_IMAGE_URL,
       side: 'left',
-      color: '#EEE6D4',
+      color: {
+        background: '#EEE6D4',
+        text: '#242424',
+      },
     })
 
     assert.equal(createdCard?.type, 'kr')
@@ -234,7 +261,7 @@ describe('HomeService.createKr & create:kr CLI parsing', () => {
     assert.deepEqual(data.content, ['床前明月光', '疑是地上霜'])
     assert.equal(data.image, SAMPLE_IMAGE_URL)
     assert.equal(data.side, 'left')
-    assert.equal(data.color, '#EEE6D4')
+    assert.deepEqual(data.color, { background: '#EEE6D4', text: '#242424' })
   })
 
   it('ensureScheduledKr reuses an already-scheduled HomeCard for the same (mode, dateid)', async () => {

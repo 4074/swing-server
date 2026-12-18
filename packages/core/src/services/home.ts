@@ -2,6 +2,7 @@ import moment from 'moment'
 import {
   computeKrPublishAt,
   getTodayDateId,
+  type KrColor,
   type KrSide,
 } from '@swing/shared'
 import Lunar from '../utils/lunar'
@@ -40,7 +41,7 @@ export interface HomeKrParams {
   description?: string
   image?: string
   side?: KrSide
-  color?: string
+  color?: KrColor
   status?: number
 }
 
@@ -212,6 +213,10 @@ export async function createKr(params: HomeKrParams) {
     })
   }
 
+  const color: KrColor = {}
+  if (params.color?.background) color.background = params.color.background
+  if (params.color?.text) color.text = params.color.text
+
   const data = {
     id: poetry!._id,
     mode: params.mode,
@@ -223,7 +228,7 @@ export async function createKr(params: HomeKrParams) {
     content: params.content,
     ...(params.image ? { image: params.image } : {}),
     ...(params.side ? { side: params.side } : {}),
-    ...(params.color ? { color: params.color } : {}),
+    ...(color.background || color.text ? { color } : {}),
   }
 
   return HomeCard.create({

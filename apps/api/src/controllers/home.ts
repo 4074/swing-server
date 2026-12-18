@@ -1,4 +1,4 @@
-import { normalizeHexColor, type KrSide } from '@swing/shared'
+import { normalizeHexColor, type KrColor, type KrSide } from '@swing/shared'
 import { HomeService } from '@swing/core/services'
 import Utils from '@swing/core/utils/utils'
 import { badRequest } from '@/api/response'
@@ -22,9 +22,19 @@ function parseSide(value?: string): KrSide | undefined {
   return value === 'left' || value === 'right' ? value : undefined
 }
 
-function parseColor(value?: string): string | undefined {
-  const normalized = normalizeHexColor(value)
-  return normalized ?? undefined
+function parseColor(value?: Record<string, unknown>): KrColor | undefined {
+  if (!value) return undefined
+  const background =
+    typeof value.background === 'string'
+      ? (normalizeHexColor(value.background) ?? undefined)
+      : undefined
+  const text =
+    typeof value.text === 'string' ? (normalizeHexColor(value.text) ?? undefined) : undefined
+  if (!background && !text) return undefined
+  return {
+    ...(background ? { background } : {}),
+    ...(text ? { text } : {}),
+  }
 }
 
 /** Create a "五时一刻" (`kr`) HomeCard (immediate or scheduled by `dateid` + `mode`). */
@@ -39,7 +49,7 @@ export async function createKr(ctx: ApiContext) {
     description: types.string(),
     image: types.string(),
     side: types.string(),
-    color: types.string(),
+    color: types.object(),
   })
   if (!params) throw badRequest()
 

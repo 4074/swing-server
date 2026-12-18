@@ -1,6 +1,13 @@
 'use client'
 
-import { formatDateId, formatDateTime, HEX_COLOR_REGEX, type HomeCardDTO } from '@swing/shared'
+import type { CSSProperties } from 'react'
+import {
+  extractKrColor,
+  formatDateId,
+  formatDateTime,
+  type HomeCardDTO,
+  type KrColor,
+} from '@swing/shared'
 
 export interface ReadRankEntry {
   uid: string | number
@@ -64,7 +71,7 @@ export function krDraftToPreviewCard(draft: {
   description?: string
   image?: string
   side?: string
-  color?: string
+  color?: KrColor
 }): PreviewCardPayload {
   const dateLabel = draft.dateid ? formatDateId(draft.dateid) : '预览日期'
   return {
@@ -78,7 +85,10 @@ export function krDraftToPreviewCard(draft: {
       content: draft.content.length > 0 ? draft.content : ['请输入诗句预览效果'],
       image: draft.image || '',
       side: draft.side === 'left' ? 'left' : 'right',
-      color: draft.color || '',
+      color: {
+        background: draft.color?.background || '',
+        text: draft.color?.text || '',
+      },
     },
   }
 }
@@ -93,19 +103,25 @@ export function homeCardDtoToPreview(card: HomeCardDTO): PreviewCardPayload {
 }
 
 function resolveHomeBgColor(card: PreviewCardPayload): string {
-  if (card.type === 'kr' && typeof card.data?.color === 'string') {
-    const trimmed = card.data.color.trim()
-    if (HEX_COLOR_REGEX.test(trimmed)) {
-      return trimmed.startsWith('#') ? trimmed : `#${trimmed}`
-    }
+  if (card.type === 'kr') {
+    const bg = extractKrColor(card.data?.color).background
+    if (bg) return bg
   }
   // Matches iOS `Theme.color.background` light fallback (`#F4F4F4`)
   return '#F4F4F4'
 }
 
-function VerticalChars({ text, className }: { text: string; className?: string }) {
+function VerticalChars({
+  text,
+  className,
+  style,
+}: {
+  text: string
+  className?: string
+  style?: CSSProperties
+}) {
   return (
-    <div className={className}>
+    <div className={className} style={style}>
       {Array.from(text).map((char, index) => (
         <span key={index} className="block text-center leading-[1.18]">
           {char}
@@ -120,6 +136,7 @@ function HomeCardKrPreview({ data }: { data: Record<string, unknown> }) {
   const description = String(data.description || '')
   const author = String(data.author || '')
   const image = typeof data.image === 'string' ? data.image.trim() : ''
+  const textColor = extractKrColor(data.color).text
   const hasImage = Boolean(image)
   const contentOnLeft = hasImage && data.side === 'left'
   const authorOnLeft = !hasImage || data.side === 'left'
@@ -175,6 +192,7 @@ function HomeCardKrPreview({ data }: { data: Record<string, unknown> }) {
             key={idx}
             text={line}
             className="font-kr text-[23px] text-stone-900 tracking-wide"
+            style={textColor ? { color: textColor } : undefined}
           />
         ))}
       </div>
@@ -186,11 +204,18 @@ function HomeCardKrPreview({ data }: { data: Record<string, unknown> }) {
             authorOnLeft ? 'left-7' : 'right-7'
           }`}
         >
-          <div className="mb-2.5 flex flex-col items-center font-kr text-[15px] leading-[1.05] text-stone-800/55">
+          <div
+            className="mb-2.5 flex flex-col items-center font-kr text-[15px] leading-[1.05] text-stone-800/55"
+            style={textColor ? { color: textColor, opacity: 0.6 } : undefined}
+          >
             <span>|</span>
             <span>|</span>
           </div>
-          <VerticalChars text={author} className="font-kr text-[17px] text-stone-900" />
+          <VerticalChars
+            text={author}
+            className="font-kr text-[17px] text-stone-900"
+            style={textColor ? { color: textColor } : undefined}
+          />
         </div>
       ) : null}
     </div>

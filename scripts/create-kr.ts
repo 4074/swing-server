@@ -10,14 +10,14 @@
  *   pnpm create:kr --mode 夕 --dateid 20261214
  *   pnpm create:kr --mode 夕 --title 静夜思 --author 李白 \
  *     --content "床前明月光，疑是地上霜" --dateid 2026-12-20 \
- *     --side left --color "#EEE6D4" --image "https://example.com/bg.jpg"
+ *     --side left --color-background "#EEE6D4" --color-text "#242424" --image "https://example.com/bg.jpg"
  */
 import '@swing/core/env'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import moment from 'moment'
-import { KR_SIDES, normalizeHexColor, type KrSide } from '@swing/shared'
+import { KR_SIDES, normalizeHexColor, type KrColor, type KrSide } from '@swing/shared'
 import { connectDB, disconnectDB } from '@swing/core/db'
 import { HomeService } from '@swing/core/services'
 import type { HomeKrParams } from '@swing/core/services/home'
@@ -27,18 +27,19 @@ const VALID_SIDES = new Set<string>(KR_SIDES)
 
 export const USAGE = `Usage:
   pnpm create:kr [--mode <朝|夕>] [--dateid <YYYYMMDD|YYYY-MM-DD>]
-  pnpm create:kr --mode <朝|夕> --title <title> --author <author> --content <lines> --dateid <YYYYMMDD|YYYY-MM-DD> [--image <url>] [--side <left|right>] [--color <#RRGGBB>]
+  pnpm create:kr --mode <朝|夕> --title <title> --author <author> --content <lines> --dateid <YYYYMMDD|YYYY-MM-DD> [--image <url>] [--side <left|right>] [--color-background <#RRGGBB>] [--color-text <#RRGGBB>]
 
 Options:
-  -m, --mode     Card mode: 朝 or 夕 (default: 夕 after 12:00 UTC+8, otherwise 朝)
-  -d, --dateid   Target date as YYYYMMDD or YYYY-MM-DD (default: today in UTC+8)
-  -t, --title    Poem title, e.g. 静夜思 (optional; enables manual card creation)
-  -a, --author   Poem author, e.g. 李白
-  -c, --content  Poem lines: delimited string, JSON array, or repeated -c flags
-  -i, --image    Optional background image URL
-  -s, --side     Optional label alignment on iOS Kr card: left or right (default: right)
-      --color    Optional Home page hex background color, e.g. #EEE6D4
-  -h, --help     Show this help message`
+  -m, --mode              Card mode: 朝 or 夕 (default: 夕 after 12:00 UTC+8, otherwise 朝)
+  -d, --dateid            Target date as YYYYMMDD or YYYY-MM-DD (default: today in UTC+8)
+  -t, --title             Poem title, e.g. 静夜思 (optional; enables manual card creation)
+  -a, --author            Poem author, e.g. 李白
+  -c, --content           Poem lines: delimited string, JSON array, or repeated -c flags
+  -i, --image             Optional background image URL
+  -s, --side              Optional label alignment on iOS Kr card: left or right (default: right)
+      --color-background  Optional Home page hex background color, e.g. #EEE6D4
+      --color-text        Optional hex text color for content and author labels, e.g. #242424
+  -h, --help              Show this help message`
 
 export type ParseCreateKrResult =
   | { help: true }
@@ -101,7 +102,8 @@ export function parseCreateKrArgs(argv: string[], now: Date = new Date()): Parse
       content: { type: 'string', short: 'c', multiple: true },
       image: { type: 'string', short: 'i' },
       side: { type: 'string', short: 's' },
-      color: { type: 'string' },
+      'color-background': { type: 'string' },
+      'color-text': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
     allowPositionals: false,
@@ -130,7 +132,8 @@ export function parseCreateKrArgs(argv: string[], now: Date = new Date()): Parse
     (values.content && values.content.length > 0) ||
     values.image !== undefined ||
     values.side !== undefined ||
-    values.color !== undefined
+    values['color-background'] !== undefined ||
+    values['color-text'] !== undefined
 
   if (!hasManualFields) {
     return { help: false, auto: true, mode, dateid }
@@ -156,13 +159,24 @@ export function parseCreateKrArgs(argv: string[], now: Date = new Date()): Parse
     side = normalizedSide as KrSide
   }
 
-  let color: string | undefined
-  if (values.color !== undefined) {
-    const normalizedColor = normalizeHexColor(values.color)
-    if (normalizedColor === null) {
-      throw new Error(`Invalid --color "${values.color}". Expected a 6-digit hex color like #EEE6D4.`)
+  const color: KrColor = {}
+  if (values['color-background'] !== undefined) {
+    const normalizedBg = normalizeHexColor(values['color-background'])
+    if (normalizedBg === null) {
+      throw new Error(
+        `Invalid --color-background "${values['color-background']}". Expected a 6-digit hex color like #EEE6D4.`
+      )
     }
-    color = normalizedColor
+    if (normalizedBg) color.background = normalizedBg
+  }
+  if (values['color-text'] !== undefined) {
+    const normalizedText = normalizeHexColor(values['color-text'])
+    if (normalizedText === null) {
+      throw new Error(
+        `Invalid --color-text "${values['color-text']}". Expected a 6-digit hex color like #242424.`
+      )
+    }
+    if (normalizedText) color.text = normalizedText
   }
 
   return {
@@ -176,7 +190,7 @@ export function parseCreateKrArgs(argv: string[], now: Date = new Date()): Parse
       dateid,
       ...(image ? { image } : {}),
       ...(side ? { side } : {}),
-      ...(color ? { color } : {}),
+      ...(color.background || color.text ? { color } : {}),
     },
   }
 }
