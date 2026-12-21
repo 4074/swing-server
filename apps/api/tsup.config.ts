@@ -9,5 +9,6 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   splitting: false,
+  skipNodeModulesBundle: true,
   noExternal: ['@swing/shared', '@swing/core'],
 })

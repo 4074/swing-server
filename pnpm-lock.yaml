@@ -151,18 +151,39 @@ importers:
       '@swing/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      chinese-lunar:
+        specifier: ^0.1.4
+        version: 0.1.4
+      cos-nodejs-sdk-v5:
+        specifier: ^3.0.0
+        version: 3.0.0
       hono:
         specifier: ^5.0.1
         version: 5.0.1
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
       moment:
         specifier: ^2.31.0
         version: 2.31.0
+      mongoose:
+        specifier: ^9.13.4
+        version: 9.13.4
       node-schedule:
         specifier: ^2.1.2
         version: 2.1.2
+      pinyin:
+        specifier: ^4.0.0
+        version: 4.0.0
+      sharp:
+        specifier: ^0.35.6
+        version: 0.35.6(@types/node@26.6.12)
       socket.io:
         specifier: ^4.8.4
         version: 4.8.4
+      validator:
+        specifier: ^13.15.35
+        version: 13.15.35
     devDependencies:
       '@types/node':
         specifier: ^26.6.12
@@ -1763,7 +1784,6 @@ packages:
 
   extsprintf@1.3.0:
     resolution: {integrity: sha512-11Ndz7Nv+mvAC1j0ktTa7fAb0vLyGGX+rMHNBYQviQDGU0Hw7lhctJANqbPhu9nV9/izT/IntTgZ7Im/9LJs9g==}
-    engines: {'0': node >=0.6.0}
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
@@ -2621,7 +2641,6 @@ packages:
 
   verror@1.10.0:
     resolution: {integrity: sha512-ZZKSmDAEFOijERBLkmYfJ+vmk3w+7hOLYDNkRCuRuMJGEmqYNCNLyBBFwWKVMhfwaEF3WOd0Zlw86U/WC/+nYw==}
-    engines: {'0': node >=0.6.0}
 
   webidl-conversions@8.0.1:
     resolution: {integrity: sha512-BMhLD/Sw+GbJC21C/UgyaZX41nPt8bUTg+jWyDeg7e7YN4xOM05YPSIXceACnXVtqyEw/LMClUQMtMZ+PGGpqQ==}

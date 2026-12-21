@@ -6,12 +6,14 @@ for (const file of ['.env.local', '.env']) {
   }
 }
 
+const apiPort = process.env.PORT || '4080'
 const adminPort = process.env.ADMIN_PORT || '3000'
 
 module.exports = {
   apps: [
     {
       name: 'swing-api',
+      namespace: `port:${apiPort}`,
       cwd: `${__dirname}/apps/api`,
       script: 'dist/server.js',
       instances: 1,
@@ -24,6 +26,7 @@ module.exports = {
     },
     {
       name: 'swing-admin',
+      namespace: `port:${adminPort}`,
       cwd: `${__dirname}/apps/admin`,
       script: './node_modules/next/dist/bin/next',
       args: `start -p ${adminPort}`,
