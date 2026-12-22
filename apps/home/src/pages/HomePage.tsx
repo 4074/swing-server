@@ -103,7 +103,7 @@ export const HomePage: FC = () => (
             </a>
           </div>
 
-          <p class="hero-meta">适用于 iPhone · 需要 iOS 13.0 或更高版本 · 免费下载</p>
+          <p class="hero-meta">适用于 iPhone · 需要 iOS 15.0 或更高版本 · 免费下载</p>
 
           <div class="stage" aria-label="应用界面预览">
             <figure class="device device-side device-left" style="margin: 0;">

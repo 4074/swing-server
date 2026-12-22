@@ -217,4 +217,27 @@ describe('UserService social login', () => {
       /invalid token/
     )
   })
+
+  it('normalizes http avatar URLs to https when creating a User document', () => {
+    const u1 = new User({
+      username: '早安',
+      avatar: 'http://thirdqq.qlogo.cn/g?b=oidb&k=abc',
+    })
+    assert.equal(u1.avatar, 'https://thirdqq.qlogo.cn/g?b=oidb&k=abc')
+
+    const u2 = new User({
+      username: '晚安',
+      avatar: 'HTTP://example.com/a.png',
+    })
+    assert.equal(u2.avatar, 'https://example.com/a.png')
+
+    const u3 = new User({
+      username: '默认头像',
+      avatar: '   ',
+    })
+    assert.equal(
+      u3.avatar,
+      'https://poetry-1251334503.cos.ap-guangzhou.myqcloud.com/avatar/default.png'
+    )
+  })
 })

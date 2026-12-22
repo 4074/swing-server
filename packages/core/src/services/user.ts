@@ -197,10 +197,7 @@ function normalizeHttpsUrl(url?: string): string | undefined {
   if (!url) return undefined
   const trimmed = url.trim()
   if (!trimmed) return undefined
-  if (trimmed.startsWith('http://')) {
-    return 'https://' + trimmed.slice('http://'.length)
-  }
-  return trimmed
+  return trimmed.replace(/^http:\/\//i, 'https://')
 }
 
 interface WechatAccessTokenResponse {

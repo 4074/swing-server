@@ -89,6 +89,16 @@ const defaultInfoProperties: (keyof UserDefaultInfo)[] = [
   'usernameUpdateAt',
 ]
 
+const DEFAULT_AVATAR_URL =
+  'https://poetry-1251334503.cos.ap-guangzhou.myqcloud.com/avatar/default.png'
+
+export function normalizeAvatarUrl(value: unknown, fallback?: string): unknown {
+  if (typeof value !== 'string') return value
+  const trimmed = value.trim()
+  if (!trimmed) return fallback ?? undefined
+  return trimmed.replace(/^http:\/\//i, 'https://')
+}
+
 const userSchema = new Schema<User, UserModel, UserInstanceMethods>(
   {
     id: { type: Number, index: true },
@@ -104,8 +114,8 @@ const userSchema = new Schema<User, UserModel, UserInstanceMethods>(
     mobile: { type: Number },
     avatar: {
       type: String,
-      default:
-        'https://poetry-1251334503.cos.ap-guangzhou.myqcloud.com/avatar/default.png',
+      default: DEFAULT_AVATAR_URL,
+      set: (value: unknown) => normalizeAvatarUrl(value, DEFAULT_AVATAR_URL),
     },
     cover: {
       type: String,
@@ -227,7 +237,7 @@ const publisherSchema = new Schema<Publisher, PublisherModel, PublisherInstanceM
     key: { type: String },
     from: { type: String },
     username: { type: String },
-    avatar: { type: String },
+    avatar: { type: String, set: (value: unknown) => normalizeAvatarUrl(value) },
     cover: { type: String },
   },
   { collection: 'publishers' }
