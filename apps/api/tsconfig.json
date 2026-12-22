@@ -2,13 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
-    "jsx": "react-jsx",
-    "jsxImportSource": "hono/jsx",
     "tsBuildInfoFile": "./tsconfig.tsbuildinfo",
     "paths": {
       "@/*": ["./src/*"]
     }
   },
-  "include": ["server.ts", "tsup.config.ts", "src/**/*.ts", "src/**/*.tsx"],
+  "include": ["server.ts", "tsup.config.ts", "src/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

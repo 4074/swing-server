@@ -1,5 +1,5 @@
 export const PAGE_STYLES = `:root {
-  --background: #f7f5f0;
+  --background: #ffffff;
   --foreground: #2f2b26;
   --muted: #7a746b;
   --accent: #8a6d3b;

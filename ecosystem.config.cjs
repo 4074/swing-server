@@ -7,6 +7,7 @@ for (const file of ['.env.local', '.env']) {
 }
 
 const apiPort = process.env.PORT || '4080'
+const homePort = process.env.HOME_PORT || '3001'
 const adminPort = process.env.ADMIN_PORT || '3000'
 
 module.exports = {
@@ -20,6 +21,19 @@ module.exports = {
       exec_mode: 'fork',
       kill_timeout: 5000,
       max_memory_restart: '512M',
+      env: {
+        NODE_ENV: 'production',
+      },
+    },
+    {
+      name: 'swing-home',
+      namespace: `port:${homePort}`,
+      cwd: `${__dirname}/apps/home`,
+      script: 'dist/server.js',
+      instances: 1,
+      exec_mode: 'fork',
+      kill_timeout: 5000,
+      max_memory_restart: '256M',
       env: {
         NODE_ENV: 'production',
       },

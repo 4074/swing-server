@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
-import { createPagesApp } from '@/pages'
 import { createApiApp } from '@/api/app'
 import { jsonResponse, methodNotAllowed, textResponse } from '@/api/response'
 import { config } from '@swing/core/config'
@@ -59,7 +58,6 @@ export function createApp(options: CreateAppOptions = {}): Hono {
   app.all('/.well-known/apple-app-site-association', (c) => handleAasa(c.req.method))
   app.all('/apple-app-site-association', (c) => handleAasa(c.req.method))
 
-  app.route('/', createPagesApp())
   app.route('/api', createApiApp())
 
   app.notFound(() => textResponse('Not Found', 404))
